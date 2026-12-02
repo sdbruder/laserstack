@@ -36,15 +36,13 @@
   <pre><code>ls ~/src          <span class="out"># projecta  projectb  projectc  laserstack</span>
 cd ~/src/laserstack
 laser up -d
-laser scan
-<span class="out">SCAN: /Users/you/src/projecta identified as laravel.</span>
-<span class="out">SCAN: /Users/you/src/projectb identified as wordpress.</span>
-<span class="out">SCAN: /Users/you/src/projectc identified as laravel.</span></code></pre>
+<span class="out"># the app container scans the projects before nginx starts, and laser up
+# opens the dashboard at laserstack.localdev.it</span></code></pre>
   <pre><code><span class="out"># nothing else: env.example sets SUFFIX=localdev.it, so these are served</span>
 # http://projecta.localdev.it      http://projectb.localdev.it
 <span class="out"># with a suffix of your own, SUFFIX=test here, one /etc/hosts line:</span>
 # 127.0.0.1 projecta.test projectb.test projectc.test</code></pre>
-  <p>Three sites, two containers (app and database), no per-project setup. Add a fourth project later and run <code>laser scan</code> again.</p>
+  <p>Three sites, two containers (app and database), no per-project setup. Add a fourth project later and run <code>laser up -d</code> again, or <code>laser scan</code> while the stack is already up.</p>
 
   <h2>2 · Give one project its own nginx config</h2>
   <p>Put a <code>laserstack-nginx.conf</code> in the project root — the generic driver installs it as the vhost of that project:</p>
@@ -168,6 +166,17 @@ Already up to date.
  Container laserstack-app-1  Running
 -- the app container now runs PHP 8.2.35</span></code></pre>
   <p>Both blocks above are one real run: the image was already the newest, so docker-compose reported <code>Running</code> and nothing was recreated. When the pulled image differs, the same command reports <code>Recreated</code> for that container only, and the last line prints the version that is running now. Databases, volumes and <code>.env</code> are not part of this: it moves code and images, nothing else.</p>
+
+  <h2>11 · Serve a Laravel Rust or Laravel Go project</h2>
+  <pre><code>cd ~/src
+laravel new rust-app --rust      <span class="out"># or --go, from the Laravel CLI</span>
+cd rust-app &amp;&amp; laravel serve     <span class="out"># Rust; laravel dev for Go, listens on :8000</span>
+
+cd ~/src/laserstack &amp;&amp; laser up -d
+<span class="out"># Cargo.toml (or go.mod) identifies the project and its vhost proxies the name</span>
+curl -I http://rust-app.localdev.it/
+<span class="out">HTTP/1.1 200 OK</span></code></pre>
+  <p>Nothing joins the app image: the framework's server stays on your machine and nginx is the front door, with the same name, certificate and dashboard as a PHP project. A second project needs a second port — <code>SERVER_PORT=8001</code> in its <code>.env</code>, or <code>RUST_PORT</code>/<code>GO_PORT</code> in <code>.laserstack</code>. On Linux the server starts with <code>SERVER_HOST=0.0.0.0</code> so the container reaches it.</p>
 </div></section>
 </main>
 <footer class="site"><div class="wrap">

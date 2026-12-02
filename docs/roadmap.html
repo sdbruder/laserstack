@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap — Laser Stack</title>
-<meta name="description" content="What Laser Stack ships next: several database servers at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.14.0.">
+<meta name="description" content="What Laser Stack ships next: several database servers at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.16.0.">
 <link rel="canonical" href="https://localdev.it/laserstack/roadmap.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Roadmap — Laser Stack">
@@ -57,6 +57,14 @@
   <p><strong>Mostly moot, and worth saying:</strong> the domain <code>localdev.it</code> already does this without any daemon. Every name under it resolves to <code>127.0.0.1</code> and <code>::1</code> for anyone, so <code>SUFFIX=localdev.it</code> gives every project a working name with nothing installed and nothing to maintain — which is why it is the default of <code>env.example</code> now, and a project needs no DNS step at all. What remains above is the convenience of a suffix of the user's own.</p>
 
   <hr>
+
+  <h2>Just shipped — 0.16.0, 2026-12-02</h2>
+  <ul>
+    <li><strong>Laravel Rust and Laravel Go join the stack</strong>: a <code>Cargo.toml</code> that depends on <code>laravel-rust</code>, or a <code>go.mod</code> that requires <code>go.laravel.com</code>, is identified by its own driver. The vhost proxies the project name to the server the framework runs, with the same certificate, dashboard and <code>laser list</code> entry as any PHP project. One shared proxy template, no new container;</li>
+    <li><strong>The scan moved into the app container</strong>: it runs before nginx starts, so <code>laser up -d</code> alone writes the vhost of every project that needs one. <code>laser scan</code> stays for changes made while the stack is up, and the container writes into its own filesystem, so <code>config/nginx/http.d</code> of the checkout stays clean;</li>
+    <li><strong><code>laser up</code> opens the dashboard</strong> once the containers are up. A service argument (<code>laser up db</code>) starts only that part and opens nothing;</li>
+    <li><strong>The multi-project vhost moved to <code>/etc/nginx/laserstack</code></strong>, included after the project vhosts: its regex matches every name under the suffix, and in front of a project vhost it would swallow the WordPress and Laravel Rust/Go names.</li>
+  </ul>
 
   <h2>Just shipped — 0.15.0, 2026-11-19</h2>
   <ul>

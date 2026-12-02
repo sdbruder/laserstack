@@ -285,3 +285,37 @@ body::before {
 
 /* the header CTA and the hero buttons need light text on the darker light-mode accent */
 @media (prefers-color-scheme: light) { .btn.primary { color: #fff; } }
+
+/* --- 0.16.0: the ribbon that announces the newest frameworks --- */
+
+.announce {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .6rem;
+  margin: 1.5rem 0 0; padding: .7rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 12px; color: var(--fg);
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--accent) 16%, var(--panel)),
+    var(--panel) 42%,
+    color-mix(in srgb, var(--accent-2) 16%, var(--panel)));
+  background-size: 180% 180%;
+  animation: announce-flow 10s ease-in-out infinite alternate;
+}
+.announce:hover { text-decoration: none; border-color: var(--accent); }
+.announce .badge {
+  flex: 0 0 auto; white-space: nowrap; width: auto; height: auto; display: inline-block;
+  font: 700 .72rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  color: #06210f; background: var(--accent); border-radius: 999px; padding: .35rem .55rem;
+}
+.announce > span:nth-child(2) { flex: 1 1 22rem; }
+.announce .arrow { margin-left: auto; color: var(--accent); font-weight: 700; }
+.announce strong { color: var(--fg); }
+.chip.new {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+@keyframes announce-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+@media (prefers-reduced-motion: reduce) { .announce { animation: none; } }

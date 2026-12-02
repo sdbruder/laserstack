@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Laser Stack — a lean local development stack for many PHP projects</title>
-<meta name="description" content="Laser Stack runs many Laravel, Symfony or WordPress projects at once in a small set of Alpine containers: one nginx, one PHP-FPM, one database server. Pick the PHP and database versions with a variable.">
+<title>Laser Stack — a lean local development stack for many projects</title>
+<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust and Laravel Go projects at once in a small set of Alpine containers: one nginx, one PHP-FPM, one database server. Pick the versions with a variable.">
 <link rel="canonical" href="https://localdev.it/laserstack/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Laser Stack">
-<meta property="og:title" content="Laser Stack — a lean local development stack for many PHP projects">
-<meta property="og:description" content="Many projects, one small set of containers. Alpine images, versions you select with a variable, config in git, no VM.">
+<meta property="og:title" content="Laser Stack — a lean local development stack for many projects">
+<meta property="og:description" content="Many projects, one small set of containers: Laravel, Symfony, WordPress, Laravel Rust and Laravel Go. Alpine images, versions you select with a variable, config in git, no VM.">
 <meta property="og:url" content="https://localdev.it/laserstack/">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -29,8 +29,13 @@
 <main>
 <section class="hero"><div class="wrap">
   <p class="eyebrow">the localdev.it stack · macOS · Linux · WSL2</p>
-  <h1>Many PHP projects.<br>One small stack.</h1>
-  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, one database server. No VM, no per-project containers, no dashboard application to install.</p>
+  <h1>Many projects.<br>One small stack.</h1>
+  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, one database server. And now <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door. No VM, no per-project containers, no dashboard application to install.</p>
+  <a class="announce" href="#drivers">
+    <span class="badge">New in 0.16</span>
+    <span><strong>Laravel Rust</strong> and <strong>Laravel Go</strong> are served by the same stack: one vhost each, proxied to the server the project runs, same certificate and same names.</span>
+    <span class="arrow">→</span>
+  </a>
   <div class="actions">
     <a class="btn primary" href="#quickstart">Get started</a>
     <a class="btn" href="docs.html">Read the docs</a>
@@ -276,12 +281,34 @@
 
 <section id="drivers"><div class="wrap">
   <p class="kicker">05 · Frameworks</p>
-  <h2>Laravel, Symfony, WordPress, or your own.</h2>
-  <p class="section-lede"><code>laser scan</code> asks each driver what a project is and writes its vhost: the Laravel, Symfony, WordPress and generic drivers are in <code>libs/</code>.</p>
+  <h2>Laravel, Symfony, WordPress, Rust, Go — or your own.</h2>
+  <p class="section-lede">The app container scans the projects before nginx starts, so <code>laser up -d</code> is enough. Each driver asks what a project is and writes its vhost: Laravel, Symfony, WordPress, <strong>Laravel Rust</strong>, <strong>Laravel Go</strong> and generic are in <code>libs/</code>.</p>
   <div class="chips">
-    <span class="chip">Laravel</span><span class="chip">Symfony</span><span class="chip">WordPress</span><span class="chip">generic</span><span class="chip">own nginx config</span>
+    <span class="chip">Laravel</span><span class="chip">Symfony</span><span class="chip">WordPress</span>
+    <span class="chip new">Laravel Rust</span><span class="chip new">Laravel Go</span>
+    <span class="chip">generic</span><span class="chip">own nginx config</span>
   </div>
-  <p class="section-lede">Each project gets one vhost for <code>project.SUFFIX</code>, serving its <code>public/</code> directory. A project that needs something else ships a <code>laserstack-nginx.conf</code> in its root and the generic driver installs it. Nothing is generated into your checkout.</p>
+  <div class="grid">
+    <article class="card">
+      <div class="mock">
+        <div class="row"><span class="url">rust-app.localdev.it</span><span class="ok end">200</span></div>
+        <div class="row"><span class="mock-k">Cargo.toml</span><span class="pill end">laravel-rust</span></div>
+        <div class="row mock-foot"><span>nginx → host.docker.internal:8000</span></div>
+      </div>
+      <h3>Laravel Rust</h3>
+      <p>A <code>Cargo.toml</code> that depends on <code>laravel-rust</code> gets a vhost that proxies its name to the server the project runs. The port is <code>SERVER_PORT</code>, <code>RUST_PORT</code> or 8000.</p>
+    </article>
+    <article class="card">
+      <div class="mock">
+        <div class="row"><span class="url">go-app.localdev.it</span><span class="ok end">200</span></div>
+        <div class="row"><span class="mock-k">go.mod</span><span class="pill end">go.laravel.com</span></div>
+        <div class="row mock-foot"><span>nginx → host.docker.internal:8000</span></div>
+      </div>
+      <h3>Laravel Go</h3>
+      <p>A <code>go.mod</code> that requires <code>go.laravel.com</code> is identified the same way. Start <code>laravel dev</code> (or the binary) and the stack gives it a trusted name, the dashboard and <code>laser list</code>.</p>
+    </article>
+  </div>
+  <p class="section-lede" style="margin-top:1.4rem">A PHP project gets one vhost for <code>project.SUFFIX</code>, serving its <code>public/</code> directory. A project that needs something else ships a <code>laserstack-nginx.conf</code> in its root and the generic driver installs it. Nothing is generated into your checkout.</p>
 </div></section>
 
 <section id="compare"><div class="wrap">
@@ -353,8 +380,8 @@
       <p>With the default suffix, <code>laser up</code> fetches the published wildcard certificate of <code>*.localdev.it</code>, which every browser already trusts, so there is no CA to install and no warning page. With a suffix of your own, <code>laser tls</code> creates a CA and a certificate, and <code>laser trust</code> puts the CA where the platform reads it; <code>laser trust --remove</code> takes it out.</p>
     </details>
     <details>
-      <summary>Does it work with Symfony, WordPress or plain PHP?</summary>
-      <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own, and any project can ship its own <code>laserstack-nginx.conf</code>.</p>
+      <summary>Does it work with Symfony, WordPress, Laravel Rust or Laravel Go?</summary>
+      <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own. Laravel Rust and Laravel Go projects are identified by their manifest and get a vhost that proxies to the server each project runs, so they share the same names, certificate and dashboard. Any project can also ship its own <code>laserstack-nginx.conf</code>.</p>
     </details>
     <details>
       <summary>Is there a GUI?</summary>
@@ -368,8 +395,8 @@
   <p class="section-lede" style="margin-left:auto;margin-right:auto">The clone belongs next to your projects, because that directory is what the stack mounts and serves.</p>
   <p class="install-line"><code>curl -fsSL https://localdev.it/laserstack/install | bash</code></p>
   <pre class="cta-term"><code><span class="out">$</span> cd ~/src/laserstack &amp;&amp; laser up -d
-<span class="out">$</span> laser scan
-<span class="ok"># projecta.localdev.it and projectb.localdev.it answer</span></code></pre>
+<span class="ok"># the stack scans the projects and opens the dashboard</span>
+<span class="ok"># projecta.localdev.it, rust-app.localdev.it and go-app.localdev.it answer</span></code></pre>
   <div class="actions cta-actions">
     <a class="btn primary" href="docs.html">Read the docs</a>
     <a class="btn" href="examples.html">Copy-paste examples</a>

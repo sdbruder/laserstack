@@ -42,13 +42,22 @@
   <h2>Many projects at once</h2>
   <p>Laser Stack mounts one directory — <code>PROJECTS_DIRECTORY</code>, the directory that holds your checkouts — into a single app container at <code>/var/www</code>. Every subdirectory with a <code>public/</code> directory becomes a site:</p>
   <ul>
-    <li><code>laser scan</code> looks at each project and asks the drivers what it is. The <strong>Laravel</strong>, <strong>Symfony</strong>, <strong>WordPress</strong> and <strong>generic</strong> drivers are in <code>libs/</code>;</li>
+    <li>the app container looks at each project and asks the drivers what it is, before nginx starts. The <strong>Laravel</strong>, <strong>Symfony</strong>, <strong>WordPress</strong>, <strong>Laravel Rust</strong>, <strong>Laravel Go</strong> and <strong>generic</strong> drivers are in <code>libs/</code>;</li>
     <li>each project gets one nginx vhost, watching for <code>project.SUFFIX</code> and serving that project's <code>public/</code> directory;</li>
     <li>any project can ship its own vhost: put a <code>laserstack-nginx.conf</code> in the project root and the generic driver installs it as <code>project.conf</code>;</li>
     <li>the default vhost (the multi-project one) belongs to the image, so two projects cannot fight over <code>listen 80 default_server</code>;</li>
     <li><code>laser scan</code> hashes the vhosts of the container before and after, so it restarts nginx only when something really changed.</li>
   </ul>
-  <p>Adding a project is <code>laser scan</code>. Removing one is <code>laser scan</code>. Nothing is generated into your checkout.</p>
+  <p><code>laser up -d</code> scans the projects and starts nginx with their vhosts, so adding or removing one needs no second command. <code>laser scan</code> runs the same walk while the stack is up. Nothing is generated into your checkout.</p>
+
+  <h2>Laravel Rust and Laravel Go, behind the same door</h2>
+  <p>The newest Laravel runtimes compile to a binary that runs its own HTTP server. Laser Stack does not put them behind php-fpm: nginx stays the front door, and the vhost of the project proxies every request to the server the project runs on your machine.</p>
+  <ul>
+    <li><strong>laravel-rust</strong> — a <code>Cargo.toml</code> that depends on <code>laravel-rust</code>. Run <code>laravel serve</code> or the binary; the port is <code>SERVER_PORT</code> of the project <code>.env</code>, <code>RUST_PORT</code> in <code>.laserstack</code>, or 8000;</li>
+    <li><strong>laravel-go</strong> — a <code>go.mod</code> that requires <code>go.laravel.com</code>. Run <code>laravel dev</code> or the binary; the port is <code>SERVER_PORT</code>, <code>GO_PORT</code> or 8000.</li>
+  </ul>
+  <p>The name, the certificate, the dashboard and <code>laser list</code> are the same as any PHP project: <code>rust-app.localdev.it</code> and <code>go-app.localdev.it</code> answer on 80 and 443 through the one nginx, and the app container reaches the server at <code>host.docker.internal</code>. Two projects need two ports, which is why the marker exists.</p>
+  <p>One shared vhost template serves both drivers, so the stack gained two frameworks without gaining a container or a second nginx.</p>
 
   <h2>The whole stack</h2>
   <p>One service per container, each behind a compose profile, so <code>PROFILES</code> decides what runs:</p>
@@ -188,7 +197,7 @@ https                 *.localdev.it by Let's Encrypt YE1, 89 days left, the publ
     <li><strong>cache stage, per cache profile:</strong> the <code>Redis</code> or <code>Memcached</code> class of the app image writes a value through the server and reads it back, which is what a Laravel cache store does;</li>
     <li><strong>cloud stage, per cloud profile:</strong> the emulator answers the protocol of its provider from inside the app container — a bucket and an object, a queue round trip, a container and a blob — through <code>test/cloud.php</code>, which signs its requests the way the SDK of that provider does.</li>
   </ul>
-  <p>A version variable drives it: <code>SMOKE_MYSQL_VERSION=9.7 SMOKE_DB_PROFILES=mysql test/smoke.sh 8.5</code>. The 0.13.0 release was verified that way for mysql 8.0/8.4/9.7/26.10, mariadb 10.11–13.0, postgres 15.1–18, redis 7.4–8.10, memcached 1.6 and elasticsearch 7.14.2/8.19.23/9.5.5, plus a Laravel 12 application reaching every engine through <code>artisan</code>. 0.14.0 was verified on PHP 8.4 with mysql 8.0, mariadb 10.11 and postgres 15.1, and the test asserts that a project answers over https with a trusted certificate. 0.15.0 adds the <code>cache</code> and <code>cloud</code> stages: the memcached extension on every image from 7.4 to 8.6, and the four emulator profiles answering the protocol of their provider from inside the app container. The smoke run of the merged 0.15.0 tree exited 0.</p>
+  <p>A version variable drives it: <code>SMOKE_MYSQL_VERSION=9.7 SMOKE_DB_PROFILES=mysql test/smoke.sh 8.5</code>. The 0.13.0 release was verified that way for mysql 8.0/8.4/9.7/26.10, mariadb 10.11–13.0, postgres 15.1–18, redis 7.4–8.10, memcached 1.6 and elasticsearch 7.14.2/8.19.23/9.5.5, plus a Laravel 12 application reaching every engine through <code>artisan</code>. 0.14.0 was verified on PHP 8.4 with mysql 8.0, mariadb 10.11 and postgres 15.1, and the test asserts that a project answers over https with a trusted certificate. 0.15.0 adds the <code>cache</code> and <code>cloud</code> stages: the memcached extension on every image from 7.4 to 8.6, and the four emulator profiles answering the protocol of their provider from inside the app container. The smoke run of the merged 0.15.0 tree exited 0. 0.16.0 adds the built-in scan at every nginx start and the Laravel Rust and Laravel Go drivers; both were verified with a real hello-world app of each framework, outside the smoke test.</p>
 
   <h2>Design decisions we do not apologise for</h2>
   <ul>
