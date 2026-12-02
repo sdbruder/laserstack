@@ -1,11 +1,13 @@
-# The HTTPS vhost of the stack. `laser tls` renders this file into
-# multiProjectLaravelHttps.conf next to it, with the suffix of .env, and that
-# directory is mounted at /etc/nginx/http.d, so nginx includes the result.
+# The HTTPS vhost of the stack. config/nginx/start.sh renders this file into
+# /etc/nginx/laserstack at every nginx start, with the suffix of .env, and only
+# when the certificate under config/tls is mounted. nginx.conf includes that
+# directory after the per-project vhosts, because the regex below matches every
+# name under the suffix.
 #
-# It is additive: the multi-project vhost of the image keeps serving the same
-# projects on port 80, this one serves them on 443 with the certificate under
-# config/tls. Two default servers cannot share a port, which is why this file
-# listens on 443 only.
+# It is additive: the multi-project vhost keeps serving the same projects on
+# port 80, this one serves them on 443 with the certificate under config/tls.
+# Two default servers cannot share a port, which is why this file listens on
+# 443 only.
 server {
     # the http2 parameter of listen, not the http2 directive: the images of the
     # older series (7.4, 8.0, 8.1) carry an nginx that does not know the

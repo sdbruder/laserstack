@@ -50,8 +50,8 @@ Be as small, simple and fast as possible:
 
 ## Limitations
 
-- Currently we support Laravel, Symfony, Wordpress and overridable per project
-  nginx config. Those drivers are examples, and
+- Currently we support Laravel, Symfony, WordPress, Laravel Rust and overridable
+  per project nginx config. Those drivers are examples, and
   [CONTRIBUTING.md](CONTRIBUTING.md) describes how to add one.
 - A suffix of your own needs `/etc/hosts`. The default `localdev.it` resolves
   every name under it to loopback for anyone, so it needs nothing (see
@@ -341,7 +341,8 @@ behaves exactly as before.
 
 `laser php`, `laser artisan`, `laser composer`, `laser test`, `laser tinker`,
 `laser shell` and `laser appexec` run in the container of the project you are
-in; `laser list` prints the version of every project. `laser open` opens the
+in; `laser list` prints the PHP version or the Laravel Rust backend of every
+project. `laser open` opens the
 project of the current directory in the browser of the machine that runs the
 stack. `node`, `npm` and `yarn` always run in the app container: one node for
 the whole stack.
@@ -368,18 +369,23 @@ add.
 
 ## Other frameworks support
 
-Laser Stack serves Laravel, Symfony, WordPress and any other PHP project.
+Laser Stack serves Laravel, Symfony, WordPress, Laravel Rust and any other PHP
+project.
 
 A Laravel or Symfony project with a `public/index.php` needs no vhost of its
 own: the multi-project vhost, which the stack renders at every nginx start,
 answers for every name under the suffix, so a directory you add is served on its
-own name at once. **`laser scan` is only needed for a project that needs a vhost
-of its own**, which means one of three things: it ships a `laserstack-nginx.conf`,
-it is WordPress (its front page is the project root, and a vhost rooted at
-`public/` cannot serve it), or it asks for another PHP version in `.laserstack`.
+own name at once. **A project that needs a vhost of its own** is one of four
+things: it ships a `laserstack-nginx.conf`, it is WordPress (its front page is
+the project root, and a vhost rooted at `public/` cannot serve it), it is
+Laravel Rust (the framework runs its own HTTP server), or it asks for another PHP
+version in `.laserstack`.
 
-For those, `laser scan` decides what each directory of the projects directory is:
-it asks every driver in `libs/` about the directory, and the first one that
+The stack scans the projects directory at every nginx start, before nginx reads
+its vhosts: `laser up -d` alone serves all of them. `laser scan` runs the same
+walk while the stack is up, for the changes you make without a restart.
+
+The scan asks every driver in `libs/` about a directory, and the first one that
 recognises it writes the vhost of that project.
 
 | driver | the project carries | how it is served |
@@ -387,7 +393,39 @@ recognises it writes the vhost of that project.
 | `laravel` | an `artisan` file and `public/index.php` | the multi-project vhost |
 | `symfony` | a `symfony.lock` and `public/index.php` | the multi-project vhost |
 | `wordpress` | a `wp-config.php` (or `-sample.php`) | its own vhost, rooted at the project |
+| `laravel-rust` | a `Cargo.toml` that depends on `laravel-rust` | its own vhost, a reverse proxy to the server the project runs |
 | `generic` | a `laserstack-nginx.conf` | its own vhost: that file, copied |
+
+### Laravel Rust
+
+Laravel for Rust compiles to a binary that runs its own HTTP server. The stack
+does not start that server and does not serve the project through php-fpm: run
+`laravel serve` (or the application binary) in the project, and the vhost of the
+driver proxies `project.<SUFFIX>` to `host.docker.internal:<port>`, nginx of the
+app container being the front door.
+
+The port is `SERVER_PORT` of the project `.env` (the framework reads it itself),
+or `RUST_PORT` in `.laserstack`, or 8000, the framework default. Two Laravel Rust
+projects at the same time need two ports, so give each one its own and start its
+server with the same value:
+
+```
+# in the project
+echo 'SERVER_PORT=8001' >> .env
+laravel serve --port 8001
+```
+
+On macOS and Windows Docker reaches the server on the loopback of the host, so
+the framework default of `127.0.0.1` works as it is. On Linux it does not: start
+the server with `SERVER_HOST=0.0.0.0`, or the vhost answers 502.
+
+The vhost forwards `Host` and the `X-Forwarded-*` headers. Over `HTTPS=on`, the
+application has to trust the proxy to build `https` URLs: add
+`middleware.trust_proxies(["172.16.0.0/12"])` to `src/app.rs`, the network of
+the stack, as the deployment guide of the framework describes.
+
+You can still ship a `laserstack-nginx.conf` in the project: it wins, as it does
+for every other driver.
 
 A project of no driver is served by the multi-project vhost when it has a
 `public/index.php`. Two ways to give one project a vhost of its own:
@@ -400,18 +438,19 @@ A project of no driver is served by the multi-project vhost when it has a
   is yours and survives every scan.
 
 Either way the project is served from `/var/www/<project>`, answers on its own
-name and on `*.<project>.<SUFFIX>`, and the dashboard marks it `own vhost`. Run
-`laser scan` after adding, changing or removing such a project: it restarts nginx
-only when the vhosts really changed, and a scan of a directory without one of
-these projects is a no-op. A removed project takes the vhost that `.laserstack`
+name and on `*.<project>.<SUFFIX>`, and the dashboard marks it `own vhost`. The
+scan at every nginx start picks up a project you add, change or remove; `laser
+scan` does the same while the stack is up, and restarts nginx only when the
+vhosts really changed. A scan of a directory without one of these projects is a
+no-op. A removed project takes the vhost that `.laserstack`
 produced with it; the copy of a `laserstack-nginx.conf` stays where it is, which
 is harmless — the name answers 404 from nginx — and deleting that file by hand is
 the cleanup.
 
 With `HTTPS=on`, the multi-project vhost serves the projects that have a
 `public/index.php` on 443, and nothing else: a project served from the root of the
-project needs its own block on 443. The wordpress driver writes one, so
-`laser scan` is enough for WordPress; a vhost you write by hand needs one too —
+project needs its own block on 443. The wordpress and laravel-rust drivers write
+one, so the scan is enough for both; a vhost you write by hand needs one too —
 same `server` block, with `listen 443 ssl;` and
 
 ```

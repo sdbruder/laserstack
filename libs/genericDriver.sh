@@ -16,6 +16,6 @@ function generic::config() {
 	local project
 	project=$(basename "$project_path")
 	if [ -f "$project_path/laserstack-nginx.conf" ]; then
-		cat "$project_path/laserstack-nginx.conf" > "config/nginx/http.d/$project.conf"
+		cat "$project_path/laserstack-nginx.conf" > "$(drivers::nginx_dir)/$project.conf"
 	fi
 }

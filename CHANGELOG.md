@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The app container scans the projects directory before nginx starts, and writes
+  the vhost of every project that needs one into `/etc/nginx/sites-enabled`,
+  and the multi-project vhost into `/etc/nginx/laserstack`, which nginx includes
+  after the project vhosts because its regex matches every name under the suffix.
+  `laser up -d` alone now serves Laravel Rust, WordPress, a project with a
+  `laserstack-nginx.conf` and a project that asks for another PHP version;
+  `laser scan` stays for the changes made while the stack is up. The scan of the
+  container writes into the container filesystem, so `config/nginx/http.d` of
+  the checkout stays clean.
+- A `laravel-rust` driver: a project whose `Cargo.toml` depends on `laravel-rust`
+  is identified, and its own vhost reverse-proxies `project.<SUFFIX>` to the HTTP
+  server the project runs on the machine of the user, at
+  `host.docker.internal:<port>`. The port is `SERVER_PORT` of the project `.env`,
+  or `RUST_PORT` in `.laserstack`, or 8000. `laser list` shows the project and
+  its port, and the dashboard identifies the driver.
 - `laser open` opens the project of the current directory in the browser of the
   machine that runs the stack. The directory name is the name the stack serves
   the project by, so the command resolves the URL the same way `laser php` finds

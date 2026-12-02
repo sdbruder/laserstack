@@ -22,7 +22,7 @@ function symfony::config() {
 	# an example and create a laserstack-nginx.conf file in your project.
 
 	if [ -f "$project_path/laserstack-nginx.conf" ]; then
-		cat "$project_path/laserstack-nginx.conf" > "config/nginx/http.d/$project.conf"
+		cat "$project_path/laserstack-nginx.conf" > "$(drivers::nginx_dir)/$project.conf"
 	# else
 		# cat > "config/nginx/$project.conf" << CONFIG_END
 # server {

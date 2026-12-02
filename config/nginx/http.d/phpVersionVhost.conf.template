@@ -12,10 +12,10 @@ server {
     listen 80;
 
     # The project and its subdomains, anchored at the suffix. A regular
-    # expression is safe here: nginx.conf includes /etc/nginx/http.d/*.conf
-    # before /etc/nginx/sites-enabled/*.conf, where the multi-project vhost
-    # lives, so this block is the first match and the order is written in
-    # nginx.conf itself, not in a filename.
+    # expression is safe here: nginx.conf includes /etc/nginx/http.d/*.conf and
+    # /etc/nginx/sites-enabled/*.conf before /etc/nginx/laserstack/*.conf,
+    # where the multi-project vhost lives, so this block is the first match and
+    # the order is written in nginx.conf itself, not in a filename.
     server_name "~^(?:[^.]+\.)*(?<project>__PROJECT__)(?:\..+)?\.__SUFFIX__$";
 
     root /var/www/$project/public;

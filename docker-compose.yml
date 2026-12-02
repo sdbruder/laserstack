@@ -4,6 +4,12 @@
 x-php-environment: &php-environment
   LASER: 1
   SUFFIX: "${SUFFIX}"
+  # The scan of the app container runs the same drivers as `laser scan`, which
+  # read the version of the stack, the worker profiles it can see and whether
+  # HTTPS renders a second vhost.
+  PHP_VERSION: "${PHP_VERSION}"
+  PROFILES: "${PROFILES:-}"
+  HTTPS: "${HTTPS:-on}"
   MYSQL_DATABASE: "${DB_DATABASE}"
   MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD}"
   MYSQL_USER: "${DB_USERNAME}"
@@ -22,6 +28,11 @@ services:
     tty: true
     ports:
       - 80:80
+    # Laravel Rust runs its own HTTP server on the machine of the user, not in
+    # a container. nginx reaches it at host.docker.internal, and this mapping
+    # is what makes the name resolve on Linux as well as on Docker Desktop.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     working_dir: /var/www
     volumes:
       - ${PROJECTS_DIRECTORY}:/var/www:cached
@@ -30,9 +41,16 @@ services:
       # This mount replaces all vhosts of the image. The image has
       # /etc/nginx/http.d/nginx-site.conf with "listen 80 default_server".
       # Therefore the only default server is the multi-project vhost of
-      # laserstack. Supervisord renders that vhost into /etc/nginx/sites-enabled,
-      # which is not a mount, so the config directory of the host stays clean.
+      # laserstack. The nginx program of supervisord scans the projects and
+      # renders every project vhost into /etc/nginx/sites-enabled and the
+      # multi-project one into /etc/nginx/laserstack, neither of which is a
+      # mount, so the config directory of the host stays clean.
       - ./config/nginx/http.d:/etc/nginx/http.d:cached
+      # The drivers, and the templates of `laser scan`, read-only: the nginx
+      # program of the container runs the same scan at every start, so
+      # `laser up -d` alone serves a project that needs a vhost of its own.
+      - ./libs:/opt/laserstack/libs:ro
+      - ./config:/opt/laserstack/config:ro
       - ./config/php${PHPV}/php.ini:/etc/php${PHPALPINE}/php.ini:cached
       - ./config/php${PHPV}/php-fpm.conf:/etc/php${PHPALPINE}/php-fpm.conf:cached
       - ./config/php${PHPV}/php-fpm.d:/etc/php${PHPALPINE}/php-fpm.d:cached

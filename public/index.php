@@ -48,6 +48,7 @@ function suffix(): string
         return $fromEnvironment;
     }
     $files = [
+        '/etc/nginx/laserstack/multiProjectLaravel.conf',
         '/etc/nginx/sites-enabled/multiProjectLaravel.conf',
         '/etc/nginx/http.d/multiProjectLaravel.conf.template',
     ];
@@ -163,6 +164,10 @@ function driver(string $path): ?string
 {
     if (is_file($path . '/laserstack-nginx.conf')) {
         return 'generic';
+    }
+    if (is_file($path . '/Cargo.toml')
+        && preg_match('/(^\s*laravel-rust\s*[.=]|package\s*=\s*"laravel-rust")/m', (string) @file_get_contents($path . '/Cargo.toml')) === 1) {
+        return 'laravel-rust';
     }
     if (is_file($path . '/wp-config.php') || is_file($path . '/wp-config-sample.php')) {
         return 'wordpress';
@@ -331,7 +336,10 @@ foreach (scandir($projectsDir) ?: [] as $entry) {
         'name' => $entry,
         'index' => is_file($path . '/public/index.php'),
         'public' => is_dir($path . '/public'),
-        'vhost' => is_file('/etc/nginx/http.d/' . $entry . '.conf'),
+        // the scan of the container renders into sites-enabled, the one on the
+        // host into the mounted http.d
+        'vhost' => is_file('/etc/nginx/http.d/' . $entry . '.conf')
+            || is_file('/etc/nginx/sites-enabled/' . $entry . '.conf'),
         'driver' => driver($path),
         'php' => php_at($path),
         'self' => $entry === $self,
@@ -557,11 +565,11 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                         <?php if ($project['self']): ?><span class="pill dim">this page</span><?php endif; ?>
                         <?php // the flags of a project the driver does not already describe: no public directory under no driver, and a vhost written outside the driver ?>
                         <?php if ($project['driver'] === null && !$project['public']): ?><span class="pill dim" title="no public directory and no driver: the multi-project vhost cannot serve it">no public/</span><?php endif; ?>
-                        <?php if ($project['vhost'] && !in_array($project['driver'], ['wordpress', 'generic'], true)): ?><span class="pill on" title="laserstack serves this project through an nginx vhost of its own, not through the multi-project one">own vhost</span><?php endif; ?>
+                        <?php if ($project['vhost'] && !in_array($project['driver'], ['wordpress', 'generic', 'laravel-rust'], true)): ?><span class="pill on" title="laserstack serves this project through an nginx vhost of its own, not through the multi-project one">own vhost</span><?php endif; ?>
                     </li>
                 <?php endforeach; ?>
             </ul>
-            <p class="note"><code><?= e($projectsDir) ?></code>, <code>PROJECTS_DIRECTORY</code> in <code>.env</code>. A Laravel or Symfony project needs no vhost of its own: add a directory with a <code>public/index.php</code> and it answers on its own name. <code>laser scan</code> is for a project that needs one — it ships a <code>laserstack-nginx.conf</code>, it is WordPress, or it asks for another PHP version in <code>.laserstack</code>. The first pill is the driver <code>laser scan</code> finds: <code>laravel</code> carries an <code>artisan</code>, <code>symfony</code> a <code>symfony.lock</code>, <code>wordpress</code> a <code>wp-config.php</code>, <code>generic</code> a <code>laserstack-nginx.conf</code>, and a project of no driver is served by the multi-project vhost. The code is the answer of the front page, one HEAD request through the vhost of that name: green from 200 to 399, red from 400 up, grey when nothing answered within a second. <code>own vhost</code> means laserstack serves the project through an nginx vhost of its own instead of the multi-project one; <code>no public/</code> means no driver claims it and the multi-project vhost cannot reach it.</p>
+            <p class="note"><code><?= e($projectsDir) ?></code>, <code>PROJECTS_DIRECTORY</code> in <code>.env</code>. A Laravel or Symfony project needs no vhost of its own: add a directory with a <code>public/index.php</code> and it answers on its own name. The scan at every nginx start, and <code>laser scan</code> while the stack is up, writes a vhost of its own for a project that needs one — it ships a <code>laserstack-nginx.conf</code>, it is WordPress, it is Laravel Rust, or it asks for another PHP version in <code>.laserstack</code>. The first pill is the driver the scan finds: <code>laravel</code> carries an <code>artisan</code>, <code>symfony</code> a <code>symfony.lock</code>, <code>wordpress</code> a <code>wp-config.php</code>, <code>laravel-rust</code> a <code>Cargo.toml</code> that depends on it, <code>generic</code> a <code>laserstack-nginx.conf</code>, and a project of no driver is served by the multi-project vhost. The code is the answer of the front page, one HEAD request through the vhost of that name: green from 200 to 399, red from 400 up, grey when nothing answered within a second. <code>own vhost</code> means laserstack serves the project through an nginx vhost of its own instead of the multi-project one; <code>no public/</code> means no driver claims it and the multi-project vhost cannot reach it.</p>
         </section>
 
         <section class="card wide">

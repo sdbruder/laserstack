@@ -59,9 +59,9 @@ function wordpress::config() {
 	local project
 	project=$(basename "$project_path")
 	if [ -f "$project_path/laserstack-nginx.conf" ]; then
-		cat "$project_path/laserstack-nginx.conf" > "config/nginx/http.d/$project.conf"
+		cat "$project_path/laserstack-nginx.conf" > "$(drivers::nginx_dir)/$project.conf"
 	else
-		cat > "config/nginx/http.d/$project.conf" << CONFIG_END
+		cat > "$(drivers::nginx_dir)/$project.conf" << CONFIG_END
 server {
 	listen 80;
 
@@ -84,6 +84,6 @@ server {
 	}
 }
 CONFIG_END
-		wordpress::https_block "$project_path" >> "config/nginx/http.d/$project.conf"
+		wordpress::https_block "$project_path" >> "$(drivers::nginx_dir)/$project.conf"
 	fi
 }

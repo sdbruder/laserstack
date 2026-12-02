@@ -5,28 +5,24 @@ function multilaravel::identify() {
 }
 
 function multilaravel::https_vhost() {
-	# The https vhost of the stack is rendered by the container itself, next to
-	# the http one: the nginx program of supervisord writes both into
-	# /etc/nginx/sites-enabled and writes the https one only when the
-	# certificate is mounted, which is what HTTPS=on does.
+	# The multi-project vhosts are rendered by the nginx program of the
+	# container (config/nginx/start.sh) into /etc/nginx/laserstack, which
+	# nginx.conf includes after http.d and sites-enabled: the regex of the
+	# multi-project vhost matches every name under the suffix, so a per-project
+	# vhost has to come first.
 	#
-	# So this directory carries no vhost of the stack, and a per-project vhost
-	# here (config/nginx/http.d/<project>.conf, see libs/phpversionDriver.sh) is
-	# the first match for its own names on 443 as well as on 80: nginx.conf
-	# includes http.d before sites-enabled.
-	#
-	# A copy that an earlier version of the stack rendered here has to go: it
-	# would be included before sites-enabled and shadow every per-project vhost.
-	rm -f "config/nginx/http.d/multiProjectLaravelHttps.conf"
+	# A copy that an earlier version of the stack rendered in this directory
+	# has to go: it would be included before a per-project vhost and shadow it.
+	rm -f "$(drivers::nginx_dir)/multiProjectLaravelHttps.conf"
 }
 
 function multilaravel::config() {
 
-	# The multi-project config is not a project config. Supervisord renders it
-	# from config/nginx/http.d/multiProjectLaravel.conf.template at every nginx
-	# start, into /etc/nginx/sites-enabled inside the container. A laser scan
-	# must not write a second copy of this vhost: two default servers make
-	# nginx fail with "a duplicate default server".
+	# The multi-project config is not a project config: the nginx program of
+	# the container renders it from
+	# config/nginx/http.d/multiProjectLaravel.conf.template at every start. A
+	# laser scan must not write a second copy of this vhost: two default
+	# servers make nginx fail with "a duplicate default server".
 
 	:
 	multilaravel::https_vhost

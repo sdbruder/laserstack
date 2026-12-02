@@ -24,7 +24,7 @@ config/               the config of every image version, mounted per service
   <engine>/<version>/ the config of one database version, one directory each
   tls/                written by laser tls and not tracked: the local CA and the certificate
 docs/tls/             the published certificate of *.localdev.it, fetched by laser tls
-libs/                 the nginx config drivers behind `laser scan`
+libs/                 the nginx config drivers behind the project scan
 test/smoke.sh         the smoke test, one run per PHP and database version
 docker/app/           the older local build context of the app image
 opt/                  former compose fragments, unused
@@ -66,23 +66,33 @@ directory names of the images: `config/php<VV>` and `config/supervisord.<VV>`.
   `artisan`/`php`/`shell`/`appexec` family from the current directory, and passes
   every other subcommand to `docker-compose` as it is.
 
-`libs/sourcedrivers.sh` is the registry behind `laser scan`. It sources one file
-per driver and walks them for every directory of the projects: `drivers::config`
+`libs/sourcedrivers.sh` is the registry behind the scan. It sources one file per
+driver and walks them for every directory of the projects: `drivers::config`
 asks each driver's `<name>::identify()` about the project, and the first one that
 answers `ok` writes the nginx config of that project with `<name>::config()`.
-`drivers::scan_projects` hashes the vhosts of the container before and after the
-walk, so `laser scan` knows whether nginx needs a restart. The `generic`,
-`wordpress`, `laravel` and `symfony` drivers are examples; `multilaravel` is not
-a project driver, it only keeps the default vhost out of the scan, because
-supervisord renders `config/nginx/http.d/multiProjectLaravel.conf.template` at
-every nginx start and a second default server makes nginx fail. `phpversion` is
-not a project driver either: it renders the vhost of a project that asks for
-another PHP version in `.laserstack`, and removes it again when the marker goes.
-It is also the reason those vhosts win on 443 as well as on 80 — the
-multi-project vhosts are rendered into `sites-enabled`, which `nginx.conf`
-includes after `http.d`. A new kind of
-project is one more file in `libs/`, sourced there, and a pull request is
-welcome.
+The walk itself is `drivers::scan_into`. `laser scan` calls it through
+`drivers::scan_projects`, which hashes the vhosts of the container before and
+after the walk, so the command knows whether nginx needs a restart. The nginx
+program of the app container (`config/nginx/start.sh`) calls it at every start,
+before nginx reads its vhosts: that is why `laser up -d` alone serves a project
+that needs a vhost of its own. The drivers and the templates are mounted
+read-only at `/opt/laserstack`, and the container writes the project vhosts into
+`/etc/nginx/sites-enabled` and the multi-project vhost into
+`/etc/nginx/laserstack`, neither of which is a mount, so `config/nginx/http.d` of
+the checkout stays clean. `nginx.conf` includes `sites-enabled` before
+`/etc/nginx/laserstack`, because the regex of the multi-project vhost matches
+every name under the suffix. `LASERSTACK_NGINX_DIR` and
+`LASERSTACK_NGINX_TEMPLATES` select the project vhosts and the templates; on the
+host both are `config/nginx/http.d`.
+
+The `generic`, `wordpress`, `laravel`, `symfony` and `laravel-rust` drivers are
+examples; `multilaravel` is not a project driver, it only keeps the default vhost
+out of the scan, because the start script renders
+`config/nginx/http.d/multiProjectLaravel.conf.template` at every nginx start and
+a second default server makes nginx fail. `phpversion` is not a project driver
+either: it renders the vhost of a project that asks for another PHP version in
+`.laserstack`, and removes it again when the marker goes. A new kind of project
+is one more file in `libs/`, sourced there, and a pull request is welcome.
 
 ## Add a PHP version
 
@@ -397,12 +407,13 @@ services of `docker-compose.yml`, one per series and inert behind its own
 profile, and the `php` stage of `test/smoke.sh`.
 
 Two consequences worth remembering. The multi-project vhosts — http and https
-both — are rendered into `/etc/nginx/sites-enabled`, which `nginx.conf` includes
-*after* `/etc/nginx/http.d`, so a per-project vhost in `http.d` is the first match
-for its own names on 443 as well as on 80. Before this work the https one was
-rendered into `http.d`, where it shadowed the per-project vhost of the generic
-driver on 443. And the front page of the dashboard shows the version of every
-project that asks for one.
+both — are rendered into `/etc/nginx/laserstack`, which `nginx.conf` includes
+*after* `/etc/nginx/http.d` and `/etc/nginx/sites-enabled`. The regex of the
+multi-project vhost matches every name under the suffix, so it has to come last:
+a per-project vhost is the first match for its own names on 443 as well as on 80.
+Before this work the https one was rendered into `http.d`, where it shadowed the
+per-project vhost of the generic driver on 443. And the front page of the
+dashboard shows the version of every project that asks for one.
 
 **Left: the databases.** The version of a project selects its PHP, not its
 database.

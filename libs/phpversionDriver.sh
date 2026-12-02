@@ -18,8 +18,8 @@ function phpversion::marker() {
 function phpversion::config() {
   local project_path=${1:-.} project version upstream rendered https_rendered
   project=$(basename "$project_path")
-  rendered="config/nginx/http.d/$project.conf"
-  https_rendered="config/nginx/http.d/$project-https.conf"
+  rendered="$(drivers::nginx_dir)/$project.conf"
+  https_rendered="$(drivers::nginx_dir)/$project-https.conf"
   version=$(phpversion::marker "$project_path")
   # no marker, or the version of the stack itself: the multi-project vhost of
   # the app container serves the project, and a file of an earlier marker goes
@@ -54,13 +54,13 @@ function phpversion::config() {
   sed -e "s/__PROJECT__/$project/g" \
     -e "s/__SUFFIX__/${SUFFIX:-localdev.it}/g" \
     -e "s/__UPSTREAM__/$upstream/g" \
-    "config/nginx/http.d/phpVersionVhost.conf.template" |
+    "$(drivers::templates_dir)/phpVersionVhost.conf.template" |
     phpversion::stamp "$project" >"$rendered"
   if [ "${HTTPS:-off}" == "on" ]; then
     sed -e "s/__PROJECT__/$project/g" \
       -e "s/__SUFFIX__/${SUFFIX:-localdev.it}/g" \
       -e "s/__UPSTREAM__/$upstream/g" \
-      "config/nginx/http.d/phpVersionVhostHttps.conf.template" |
+      "$(drivers::templates_dir)/phpVersionVhostHttps.conf.template" |
       phpversion::stamp "$project" >"$https_rendered"
   else
     phpversion::remove "$https_rendered"
@@ -95,7 +95,7 @@ function phpversion::forget() {
   # phpversion::forget <projects directory>: the vhosts this driver rendered for
   # projects that are not there any more
   local projects_dir=${1:-.} file first project
-  for file in config/nginx/http.d/*.conf; do
+  for file in "$(drivers::nginx_dir)"/*.conf; do
     [ -f "$file" ] || continue
     read -r first <"$file" || true
     case "${first:-}" in

@@ -110,21 +110,22 @@ function up() {
 
   # An app container from an earlier release runs the nginx command it read when
   # the container was created, and the supervisord.conf mounted under it changed
-  # since: that command renders only the http vhost, so 443 would have no vhost
-  # at all. One restart hands the container the file it already has. A container
-  # that was just created renders the vhost a moment later, hence the retries.
-  if [ "$HTTPS" == "on" ] && [ -f config/tls/serve/laserstack.pem ] && [ -n "$(dc ps -q app)" ]; then
+  # since: the old command renders neither the multi-project vhost in
+  # /etc/nginx/laserstack nor a vhost of a project that needs one. One restart
+  # hands the container the file it already has. A container that was just
+  # created renders the vhost a moment later, hence the retries.
+  if [ -n "$(dc ps -q app)" ]; then
     local vhost_missing=1
     local try
     for try in 1 2 3; do
-      if dc exec -T app sh -c 'test -f /etc/nginx/sites-enabled/multiProjectLaravelHttps.conf' >/dev/null 2>&1; then
+      if dc exec -T app sh -c 'test -f /etc/nginx/laserstack/multiProjectLaravel.conf' >/dev/null 2>&1; then
         vhost_missing=0
         break
       fi
       sleep 1
     done
     if [ "$vhost_missing" == "1" ]; then
-      echo "TLS: this app container predates the release, restarting it so it serves https again"
+      echo "SCAN: this app container predates the release, restarting it so it scans the projects at start"
       dc restart app >/dev/null
     fi
   fi
@@ -142,7 +143,7 @@ function lasercommands() {
   echo "  help               List laser commands"
   echo "  mysql              Execute mysql in the database container"
   echo "  psql               Execute psql"
-  echo "  scan               Scan and identify projects to build nginx configs"
+  echo "  scan               Scan projects for nginx configs (every nginx start does)"
   echo "  node               Execute node"
   echo "  npm                Execute npm"
   echo "  npx                Execute npx"
@@ -186,13 +187,20 @@ function dockerhelp() {
 }
 
 function list() {
-  # one line per servable project: its URL and the PHP version it asks for
-  local project version
+  # one line per servable project: its URL and what serves it. A Laravel Rust
+  # project answers through the server it runs itself, on the port the marker
+  # of the project states, see libs/laravelrustDriver.sh.
+  local project version port
   cd "$projects_dir" || return 1
   for project in *; do
-    [ -n "$(ls "$project/public"/*.php 2>/dev/null)" ] || continue
-    version=$(awk -F= '/^PHP_VERSION=/{print $2}' "$project/.laserstack" 2>/dev/null || true)
-    printf 'http://%s.%s  php %s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}"
+    [ -d "$project" ] || continue
+    if [ -n "$(ls "$project/public"/*.php 2>/dev/null)" ]; then
+      version=$(awk -F= '/^PHP_VERSION=/{print $2}' "$project/.laserstack" 2>/dev/null || true)
+      printf 'http://%s.%s  php %s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}"
+    elif [ "$(laravelrust::identify "$project")" == "ok" ]; then
+      port=$(laravelrust::port "$project")
+      printf 'http://%s.%s  laravel-rust, server on :%s\n' "$project" "$SUFFIX" "$port"
+    fi
   done
 }
 
@@ -881,6 +889,9 @@ dockerproject=$(basename "$laser_dir")
 # the name of a version in the config directory, in the image and as a service
 # shellcheck source=/dev/null
 source ./libs/phpseries.sh
+# the driver of a Laravel Rust project, for `laser list`
+# shellcheck source=/dev/null
+source ./libs/laravelrustDriver.sh
 
 # shellcheck source=/dev/null
 source ./env.example
