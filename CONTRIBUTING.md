@@ -85,9 +85,9 @@ every name under the suffix. `LASERSTACK_NGINX_DIR` and
 `LASERSTACK_NGINX_TEMPLATES` select the project vhosts and the templates; on the
 host both are `config/nginx/http.d`.
 
-The `generic`, `wordpress`, `laravel`, `symfony` and `laravel-rust` drivers are
-examples; `multilaravel` is not a project driver, it only keeps the default vhost
-out of the scan, because the start script renders
+The `generic`, `wordpress`, `laravel`, `symfony`, `laravel-rust` and
+`laravel-go` drivers are examples; `multilaravel` is not a project driver, it
+only keeps the default vhost out of the scan, because the start script renders
 `config/nginx/http.d/multiProjectLaravel.conf.template` at every nginx start and
 a second default server makes nginx fail. `phpversion` is not a project driver
 either: it renders the vhost of a project that asks for another PHP version in

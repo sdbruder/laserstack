@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `host.docker.internal:<port>`. The port is `SERVER_PORT` of the project `.env`,
   or `RUST_PORT` in `.laserstack`, or 8000. `laser list` shows the project and
   its port, and the dashboard identifies the driver.
+- A `laravel-go` driver: a project whose `go.mod` requires `go.laravel.com` is
+  identified, and its own vhost reverse-proxies `project.<SUFFIX>` to the HTTP
+  server the project runs on the machine of the user, at
+  `host.docker.internal:<port>`. The port is `SERVER_PORT` of the project `.env`,
+  or `GO_PORT` in `.laserstack`, or 8000. `laser list` shows the project and its
+  port, and the dashboard identifies the driver. The reverse-proxy vhost is one
+  template, shared with the Laravel Rust driver.
 - `laser up` opens the dashboard of the stack in the browser of the machine that
   runs it, once the containers are up. A service argument (`laser up db`) starts
   that part of the stack and opens nothing, and `laser use` suppresses the

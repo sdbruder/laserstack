@@ -10,6 +10,8 @@ source libs/genericDriver.sh
 # shellcheck disable=SC1091
 source libs/laravelrustDriver.sh
 # shellcheck disable=SC1091
+source libs/laravelGoDriver.sh
+# shellcheck disable=SC1091
 source libs/laravelDriver.sh
 # shellcheck disable=SC1091
 source libs/symfonyDriver.sh
@@ -45,7 +47,7 @@ function drivers::config_hash() {
 
 function drivers::config() {
     local project_dir=${1}
-    for driver in generic laravelrust wordpress laravel symfony ; do
+    for driver in generic laravelrust laravelgo wordpress laravel symfony ; do
         driverIdentify="${driver}::identify"
         driverConfig="${driver}::config"
         id=$("$driverIdentify" "$project_dir")
@@ -74,6 +76,7 @@ function drivers::scan_into() {
     # rendered for it with it
     phpversion::forget "$projects_dir"
     laravelrust::forget "$projects_dir"
+    laravelgo::forget "$projects_dir"
 }
 
 function drivers::scan_projects() {

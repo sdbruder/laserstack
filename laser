@@ -215,6 +215,9 @@ function list() {
     elif [ "$(laravelrust::identify "$project")" == "ok" ]; then
       port=$(laravelrust::port "$project")
       printf 'http://%s.%s  laravel-rust, server on :%s\n' "$project" "$SUFFIX" "$port"
+    elif [ "$(laravelgo::identify "$project")" == "ok" ]; then
+      port=$(laravelgo::port "$project")
+      printf 'http://%s.%s  laravel-go, server on :%s\n' "$project" "$SUFFIX" "$port"
     fi
   done
 }
@@ -904,9 +907,11 @@ dockerproject=$(basename "$laser_dir")
 # the name of a version in the config directory, in the image and as a service
 # shellcheck source=/dev/null
 source ./libs/phpseries.sh
-# the driver of a Laravel Rust project, for `laser list`
+# the drivers of the projects that run a server of their own, for `laser list`
 # shellcheck source=/dev/null
 source ./libs/laravelrustDriver.sh
+# shellcheck source=/dev/null
+source ./libs/laravelGoDriver.sh
 
 # shellcheck source=/dev/null
 source ./env.example

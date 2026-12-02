@@ -62,13 +62,13 @@ function laravelrust::config() {
 	sed -e "s/__PROJECT__/$project/g" \
 		-e "s/__SUFFIX__/${SUFFIX:-localdev.it}/g" \
 		-e "s/__PORT__/$port/g" \
-		"$templates/laravelRustVhost.conf.template" |
+		"$templates/projectProxyVhost.conf.template" |
 		laravelrust::stamp "$project" >"$rendered"
 	if [ "${HTTPS:-off}" == "on" ]; then
 		sed -e "s/__PROJECT__/$project/g" \
 			-e "s/__SUFFIX__/${SUFFIX:-localdev.it}/g" \
 			-e "s/__PORT__/$port/g" \
-			"$templates/laravelRustVhostHttps.conf.template" |
+			"$templates/projectProxyVhostHttps.conf.template" |
 			laravelrust::stamp "$project" >"$https_rendered"
 	else
 		laravelrust::remove "$https_rendered"

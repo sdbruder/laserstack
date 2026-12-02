@@ -1,0 +1,35 @@
+# The vhost of a project whose server runs on the machine that runs the stack,
+# not in the app container: the Laravel Rust and Laravel Go drivers render it,
+# with the port the server of the project listens on. nginx is the front door
+# and that server is the backend; the project serves its own files.
+#
+# `laser scan` renders this file into config/nginx/http.d/<project>.conf, and
+# the scan of the app container renders it into /etc/nginx/sites-enabled, so
+# `laser up -d` serves the project without a `laser scan` first. The driver of
+# the project fills the three placeholders below.
+server {
+    listen 80;
+
+    server_name "~^(?:[^.]+\.)*(?<project>__PROJECT__)(?:\..+)?\.__SUFFIX__$";
+
+    location / {
+        # The server of the project, on the machine that runs the stack:
+        # docker-compose maps this name on every platform.
+        proxy_pass http://host.docker.internal:__PORT__;
+
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Port $server_port;
+
+        # Event streams and server-sent responses stay open, and their bytes
+        # reach the browser as the application writes them.
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }
+}
