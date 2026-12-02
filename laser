@@ -90,6 +90,15 @@ function stop_leftover_profiles() {
 }
 
 function up() {
+  # A service argument starts a part of the stack, not the stack: no dashboard
+  # for `laser up db`. Flags say nothing about the dashboard.
+  local opens_dashboard=1 arg
+  for arg in "$@"; do
+    case "$arg" in
+    -*) ;;
+    *) opens_dashboard=0 ;;
+    esac
+  done
   # laser tls writes the certificate the container serves into config/tls/serve,
   # which is the directory docker-compose.https.yml mounts. HTTPS is on unless
   # .env says otherwise, so a stack that never had a certificate gets one here:
@@ -128,6 +137,12 @@ function up() {
       echo "SCAN: this app container predates the release, restarting it so it scans the projects at start"
       dc restart app >/dev/null
     fi
+  fi
+
+  # The dashboard is the front page of the stack: open it once the containers
+  # are up. `laser use` suppresses it, its own call starts the stack as a step.
+  if [ "$opens_dashboard" == "1" ] && [ -z "${LASER_UP_NO_DASHBOARD:-}" ] && [ -n "$(dc ps -q app)" ]; then
+    dashboard
   fi
 }
 
@@ -174,7 +189,7 @@ function dohelp() {
   echo "  *                  Any other command goes to docker-compose"
   echo ""
   echo "Some useful docker-compose commands (dockerhelp to full list)"
-  echo "  up [-d] [SERVICE...]  Create and start containers, detached"
+  echo "  up [-d] [SERVICE...]  Create and start containers, detached, then open the dashboard"
   echo "  stop               Stop containers"
   echo "  logs               View output from containers"
   echo "  ps                 List containers running"
@@ -246,7 +261,7 @@ function use() {
     build_dc_params
     echo "USE: $service added to PROFILES in .env"
   fi
-  up
+  LASER_UP_NO_DASHBOARD=1 up
   scan
   echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $service"
 }

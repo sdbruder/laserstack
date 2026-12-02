@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `host.docker.internal:<port>`. The port is `SERVER_PORT` of the project `.env`,
   or `RUST_PORT` in `.laserstack`, or 8000. `laser list` shows the project and
   its port, and the dashboard identifies the driver.
+- `laser up` opens the dashboard of the stack in the browser of the machine that
+  runs it, once the containers are up. A service argument (`laser up db`) starts
+  that part of the stack and opens nothing, and `laser use` suppresses the
+  browser: its own `up` is a step of setting the version of a project.
 - `laser open` opens the project of the current directory in the browser of the
   machine that runs the stack. The directory name is the name the stack serves
   the project by, so the command resolves the URL the same way `laser php` finds

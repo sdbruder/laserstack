@@ -74,6 +74,10 @@
 
 set -u
 
+# laser up opens the dashboard in the browser of the user; the test starts the
+# stack once per version and profile and must not open a window for each one
+export LASER_UP_NO_DASHBOARD=1
+
 laser_dir=$(cd -P -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$laser_dir" || exit 1
 laser="$laser_dir/laser"
