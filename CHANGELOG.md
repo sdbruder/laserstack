@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The versions table follows the images of 8 December: PHP 8.3.37, 8.4.28 and
   8.5.13, nginx 1.30.8, and phpunit 12.5.47 on 8.3 and 13.5.1 on 8.4 and 8.5.
-  The 8.6 image moved to Alpine 3.25.0 and node 26.13.1 with npm 12.2.3. PHP
-  8.2 remains 8.2.35: Alpine 3.22-stable has not backported 8.2.36.
+  The 8.6 image, on Alpine `edge` (3.25.0 at the time), moved to node 26.13.1
+  with npm 12.2.3. PHP 8.2 remains 8.2.35: Alpine 3.22-stable has not
+  backported 8.2.36.
 
 ## [0.16.0] 2026-12-02
 
