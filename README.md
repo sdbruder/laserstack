@@ -92,12 +92,12 @@ on the newest Alpine release that packages it:
 | `8.0`  | 8.0.30   | 3.16.9  | v16.20.2  | 8.10.0  | 1.22.19 | 1.22.1 | 9.6.39  | 3.1.6        |
 | `8.1`  | 8.1.34   | 3.19.9  | v20.15.1  | 10.2.5  | 1.22.19 | 1.24.0 | 10.5.67 | 3.3.2        |
 | `8.2`  | 8.2.35   | 3.22.8  | v22.23.5  | 11.6.4  | 1.22.22 | 1.28.3 | 11.5.58 | 3.4.6        |
-| `8.3`  | 8.3.36   | 3.24.4  | v24.22.3  | 11.12.1 | 1.22.22 | 1.30.6 | 12.5.44 | 3.5.3        |
-| `8.4`  | 8.4.27   | 3.24.4  | v24.22.3  | 11.12.1 | 1.22.22 | 1.30.6 | 13.4.7  | 3.5.3        |
-| `8.5`  | 8.5.12   | 3.24.4  | v24.22.3  | 11.12.1 | 1.22.22 | 1.30.6 | 13.4.7  | 3.5.3        |
-| `8.6`  | 8.6.0    | edge    | v24.22.3  | 12.2.1  | 1.22.22 | 1.30.7 | 13.4.8  | 3.6.0alpha1  |
+| `8.3`  | 8.3.37   | 3.24.4  | v24.22.3  | 11.12.1 | 1.22.22 | 1.30.8 | 12.5.47 | 3.5.3        |
+| `8.4`  | 8.4.28   | 3.24.4  | v24.22.3  | 11.12.1 | 1.22.22 | 1.30.8 | 13.5.1  | 3.5.3        |
+| `8.5`  | 8.5.13   | 3.24.4  | v24.22.3  | 11.12.1 | 1.22.22 | 1.30.8 | 13.5.1  | 3.5.3        |
+| `8.6`  | 8.6.0    | 3.25.0  | v26.13.1  | 12.2.3  | 1.22.22 | 1.30.8 | 13.5.1  | 3.6.0alpha1  |
 
-The table is a snapshot of the published images, read on 2026-11-15 with
+The table is a snapshot of the published images, read on 2026-12-08 with
 `docker run --pull always` against all eight tags: php, node, npm, yarn, nginx
 and phpunit come from `/etc/laserstack/versions.txt` of each image, Alpine from
 `/etc/alpine-release`, xdebug from `php -r 'phpversion("xdebug");'`.
@@ -116,11 +116,11 @@ images are built from the Dockerfiles in
 [laserstack_app](https://github.com/sdbruder/laserstack_app).
 
 The tag `latest` is the newest released series, currently `8.5`. The `8.6`
-series is released (PHP 8.6.0, 19 November 2026) and is built on Alpine `edge`
-from its testing repository. It does not take `latest`: the nightly workflow
-pins that tag to 8.5 with `APP_LATEST`. `laser versions` prints the versions
-the image carries. Every other image runs on the newest Alpine release that
-packages its series.
+series is released (PHP 8.6.0, 19 November 2026) and is built on Alpine 3.25.0,
+with its PHP from the `edge/testing` repository. It does not take `latest`: the
+nightly workflow pins that tag to 8.5 with `APP_LATEST`. `laser versions`
+prints the versions the image carries. Every other image runs on the newest
+Alpine release that packages its series.
 
 The additional containers come from `docker-compose.yml`. Each engine has one
 version variable that selects the image tag and the config directory
