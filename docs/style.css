@@ -242,7 +242,7 @@ footer.site .fine { border-top: 1px solid var(--line); padding-top: 1.2rem; disp
 .cta-actions { justify-content: center; }
 
 /* more air between the numbered landing sections */
-#features, #services, #numbers, #platforms, #drivers, #compare, #faq { padding: 4.25rem 0; }
+#features, #services, #numbers, #production, #platforms, #drivers, #compare, #faq { padding: 4.25rem 0; }
 
 /* --- ambient background: slow glows and a drifting diagonal hatch, all
    behind the content, off for reduced motion --- */

@@ -31,9 +31,9 @@
   <p class="eyebrow">the localdev.it stack · macOS · Linux · WSL2</p>
   <h1>Many projects.<br>One small stack.</h1>
   <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, one database server. And now <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door. No VM, no per-project containers, no dashboard application to install.</p>
-  <a class="announce" href="#drivers">
-    <span class="badge">New in 0.16</span>
-    <span><strong>Laravel Rust</strong> and <strong>Laravel Go</strong> are served by the same stack: one vhost each, proxied to the server the project runs, same certificate and same names.</span>
+  <a class="announce" href="#production">
+    <span class="badge">New in 0.17</span>
+    <span><strong>Production images</strong>: <code>laserstack/app-prod</code> carries the same PHP series without the toolchain — 58–100 MB against 249–340 MB, non-root, with a health check, rebuilt nightly.</span>
     <span class="arrow">→</span>
   </a>
   <div class="actions">
@@ -246,8 +246,43 @@
   </div>
 </div></section>
 
+<section id="production"><div class="wrap">
+  <p class="kicker">04 · Production</p>
+  <h2>The same PHP, without the workbench.</h2>
+  <p class="section-lede">A second image per series, <code>laserstack/app-prod</code>, for one application on a server: nginx, php-fpm and runit, the extensions of the series, and none of the tools a workstation needs. It is built from the Alpine release of the series, not by removing packages from the development image.</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>PHP series</th><th><code>laserstack/app</code><br>development</th><th><code>laserstack/app-prod</code><br>production</th><th>production is</th></tr></thead>
+    <tbody>
+      <tr><td><code>7.4</code></td><td>277 MB</td><td>82.9 MB</td><td>3.3× smaller</td></tr>
+      <tr><td><code>8.0</code></td><td>249 MB</td><td>57.9 MB</td><td>4.3× smaller</td></tr>
+      <tr><td><code>8.1</code></td><td>331 MB</td><td>80.8 MB</td><td>4.1× smaller</td></tr>
+      <tr><td><code>8.2</code></td><td>308 MB</td><td>80.8 MB</td><td>3.8× smaller</td></tr>
+      <tr><td><code>8.3</code></td><td>314 MB</td><td>86.7 MB</td><td>3.6× smaller</td></tr>
+      <tr><td><code>8.4</code></td><td>318 MB</td><td>89.0 MB</td><td>3.6× smaller</td></tr>
+      <tr><td><code>8.5</code></td><td>328 MB</td><td>99.0 MB</td><td>3.3× smaller</td></tr>
+      <tr><td><code>8.6</code></td><td>340 MB</td><td>99.9 MB</td><td>3.4× smaller</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Sizes from <code>docker images</code> on arm64, 2026-12-10. The nightly workflow builds both images; production tags are the series, the exact PHP version and <code>latest</code> (8.5).</p>
+  <div class="features">
+    <article class="feature">
+      <h3>What it keeps</h3>
+      <p>nginx, php-fpm and runit as PID 1; mbstring, intl, gd, pdo_mysql, pdo_pgsql, mysqli, zip, xsl, sodium, pcntl, json, redis and memcached; opcache without timestamp checks; the 100 MiB upload limit; a 30-day static cache; dotfile deny; a health check.</p>
+    </article>
+    <article class="feature">
+      <h3>What it does not have</h3>
+      <p>No composer, phpunit, node, npm, yarn, git, vim, sudo, mysql or psql client. No Xdebug. No root: every process runs as uid 10001. No supervisord. No multi-project vhost: one fixed document root and <code>server_name _</code> or <code>APP_DOMAIN</code>. No TLS: it listens on 8080, so terminate TLS at a proxy. No application code or vendor.</p>
+    </article>
+  </div>
+  <pre><code>docker run --init -p 8080:8080 \
+  -v /srv/app:/var/www/app:ro \
+  -v app-storage:/var/www/app/storage \
+  laserstack/app-prod:8.5</code></pre>
+  <p class="section-lede" style="margin-top:1.2rem">Build with <code>APP_DOMAIN</code>, <code>TRUST_FORWARDED_PROTO</code>, <code>PHP_MAX_CHILDREN</code> and <code>HEALTH_PATH</code>. <a href="docs.html#production-images">The documentation has the details</a> · <a href="https://github.com/sdbruder/laserstack_app/blob/master/PRODUCTION.md">PRODUCTION.md ↗</a></p>
+</div></section>
+
 <section id="platforms"><div class="wrap">
-  <p class="kicker">04 · Platforms</p>
+  <p class="kicker">05 · Platforms</p>
   <h2>Your machine, your docker.</h2>
   <p class="section-lede">Official support for the three environments developers use, with any docker that speaks compose v2 — and nothing installed on the host besides it.</p>
   <div class="plats">
@@ -280,7 +315,7 @@
 </div></section>
 
 <section id="drivers"><div class="wrap">
-  <p class="kicker">05 · Frameworks</p>
+  <p class="kicker">06 · Frameworks</p>
   <h2>Laravel, Symfony, WordPress, Rust, Go — or your own.</h2>
   <p class="section-lede">The app container scans the projects before nginx starts, so <code>laser up -d</code> is enough. Each driver asks what a project is and writes its vhost: Laravel, Symfony, WordPress, <strong>Laravel Rust</strong>, <strong>Laravel Go</strong> and generic are in <code>libs/</code>.</p>
   <div class="chips">
@@ -313,7 +348,7 @@
 </div></section>
 
 <section id="compare"><div class="wrap">
-  <p class="kicker">06 · Compare</p>
+  <p class="kicker">07 · Compare</p>
   <h2>Side by side with the tools you know.</h2>
   <p class="section-lede">Two stacks that serve the same project can differ by an order of magnitude in memory, because one amortises its containers over every project you own and the other does not. Checked against each project's own documentation on <strong>2026-11-05</strong>.</p>
   <div class="table-scroll"><table>
@@ -353,7 +388,7 @@
 </div></section>
 
 <section id="faq"><div class="wrap">
-  <p class="kicker">07 · FAQ</p>
+  <p class="kicker">08 · FAQ</p>
   <h2>Questions before you start.</h2>
   <div class="faq">
     <details>

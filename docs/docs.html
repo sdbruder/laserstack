@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Documentation — Laser Stack</title>
-<meta name="description" content="Laser Stack reference: requirements, the .env variables, profiles and host names, serving projects, working inside a project, databases and known limits.">
+<meta name="description" content="Laser Stack reference: requirements, the .env variables, profiles and host names, serving projects, working inside a project, databases, production images and known limits.">
 <link rel="canonical" href="https://localdev.it/laserstack/docs.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Documentation — Laser Stack">
@@ -164,6 +164,41 @@ laser update            <span class="out"># the same, then restart the container
     <li>then it brings the stack up, which recreates exactly the containers whose image changed, and prints the version that is now running;</li>
     <li>a new PHP <em>series</em> is the one manual step: a version directory in laserstack_app plus <code>config/php&lt;VV&gt;</code> and <code>config/supervisord.&lt;VV&gt;</code> here.</li>
   </ul>
+
+  <h2 id="production-images">Production images</h2>
+  <p>Every PHP series has a second image for one application on a server: <code>laserstack/app-prod:&lt;series&gt;</code>. It carries the PHP surface of the development image without the workstation toolchain, and it is built from the Alpine release of the series instead of removing packages from the development image. The nightly workflow publishes it with the development images, for amd64 and arm64, as the series, the exact PHP version and <code>latest</code> (8.5).</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>PHP series</th><th><code>laserstack/app</code> development</th><th><code>laserstack/app-prod</code> production</th><th>production is</th></tr></thead>
+    <tbody>
+      <tr><td><code>7.4</code></td><td>277 MB</td><td>82.9 MB</td><td>3.3× smaller</td></tr>
+      <tr><td><code>8.0</code></td><td>249 MB</td><td>57.9 MB</td><td>4.3× smaller</td></tr>
+      <tr><td><code>8.1</code></td><td>331 MB</td><td>80.8 MB</td><td>4.1× smaller</td></tr>
+      <tr><td><code>8.2</code></td><td>308 MB</td><td>80.8 MB</td><td>3.8× smaller</td></tr>
+      <tr><td><code>8.3</code></td><td>314 MB</td><td>86.7 MB</td><td>3.6× smaller</td></tr>
+      <tr><td><code>8.4</code></td><td>318 MB</td><td>89.0 MB</td><td>3.6× smaller</td></tr>
+      <tr><td><code>8.5</code></td><td>328 MB</td><td>99.0 MB</td><td>3.3× smaller</td></tr>
+      <tr><td><code>8.6</code></td><td>340 MB</td><td>99.9 MB</td><td>3.4× smaller</td></tr>
+    </tbody>
+  </table></div>
+  <p>Sizes from <code>docker images</code> on arm64, 2026-12-10.</p>
+  <h3>The production image does not have</h3>
+  <ul>
+    <li><strong>the workstation toolchain</strong>: no <code>composer</code>, <code>phpunit</code>, <code>node</code>, <code>npm</code>, <code>yarn</code>, <code>git</code>, <code>vim</code> or <code>sudo</code>, and no <code>mysql</code> or <code>psql</code> client;</li>
+    <li><strong>xdebug</strong>, so no profiler trigger can slow the application down;</li>
+    <li><strong>root</strong>: every process runs as <code>app</code>, uid 10001;</li>
+    <li><strong>supervisord</strong>: runit is PID 1 and restarts nginx and php-fpm when they exit;</li>
+    <li><strong>the multi-project vhost</strong>: one fixed document root, with <code>server_name _</code> (any Host) or the <code>APP_DOMAIN</code> given at build time;</li>
+    <li><strong>TLS</strong>: it listens on 8080, so terminate TLS at a proxy or mount the configuration of <code>examples/nginx</code>;</li>
+    <li><strong>application code or vendor</strong>: the image carries neither, and it has no composer to build them.</li>
+  </ul>
+  <h3>What it keeps</h3>
+  <p>nginx, php-fpm and runit; the extensions of the series (mbstring, intl, gd, pdo_mysql, pdo_pgsql, mysqli, zip, xsl, sodium, pcntl, json, redis and memcached); opcache without timestamp checks; the 100 MiB upload limit; the 30-day static cache; the dotfile deny; and a health check.</p>
+  <h3>Run it</h3>
+  <pre><code>docker run --init -p 8080:8080 \
+  -v /srv/app:/var/www/app:ro \
+  -v app-storage:/var/www/app/storage \
+  laserstack/app-prod:8.5</code></pre>
+  <p>The build adapts it to one application: <code>APP_DOMAIN=app.example.com ./prod/build.sh 8.5</code> for one <code>server_name</code>, <code>TRUST_FORWARDED_PROTO=1 TRUSTED_PROXY=10.0.0.0/8</code> behind a TLS balancer, <code>PHP_MAX_CHILDREN</code> for the php-fpm pool and <code>HEALTH_PATH</code> for the probe. <a href="https://github.com/sdbruder/laserstack_app/blob/master/PRODUCTION.md">PRODUCTION.md</a> has the checks and the nginx examples.</p>
 
   <h2>Known limits</h2>
   <ul>

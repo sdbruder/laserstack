@@ -70,6 +70,23 @@
   </table></div>
   <p>Two of these are worth a sentence: <strong>mariadb is the lighter SQL server</strong> (310 MB against 809 MB for mysql 8.4, both with the data directory empty), and <strong>elasticsearch is the one heavy profile</strong> — everything else in the stack fits in a few hundred megabytes.</p>
 
+  <h2>Development and production images</h2>
+  <p>Every PHP series has two images: the development image the stack runs, and a production image for one application. The production image is built from the Alpine release of the series, not as an overlay on the development image, because <code>apk del</code> removes files and not layers. Sizes from <code>docker images</code> on arm64, 2026-12-10:</p>
+  <div class="table-scroll"><table>
+    <thead><tr><th>PHP series</th><th><code>laserstack/app</code> development</th><th><code>laserstack/app-prod</code> production</th><th>production is</th></tr></thead>
+    <tbody>
+      <tr><td><code>7.4</code></td><td>277 MB</td><td>82.9 MB</td><td>3.3× smaller</td></tr>
+      <tr><td><code>8.0</code></td><td>249 MB</td><td>57.9 MB</td><td>4.3× smaller</td></tr>
+      <tr><td><code>8.1</code></td><td>331 MB</td><td>80.8 MB</td><td>4.1× smaller</td></tr>
+      <tr><td><code>8.2</code></td><td>308 MB</td><td>80.8 MB</td><td>3.8× smaller</td></tr>
+      <tr><td><code>8.3</code></td><td>314 MB</td><td>86.7 MB</td><td>3.6× smaller</td></tr>
+      <tr><td><code>8.4</code></td><td>318 MB</td><td>89.0 MB</td><td>3.6× smaller</td></tr>
+      <tr><td><code>8.5</code></td><td>328 MB</td><td>99.0 MB</td><td>3.3× smaller</td></tr>
+      <tr><td><code>8.6</code></td><td>340 MB</td><td>99.9 MB</td><td>3.4× smaller</td></tr>
+    </tbody>
+  </table></div>
+  <p>The development sizes are larger than the November snapshot above because the nightly rebuilds moved the Alpine base since then. The production image leaves out the workstation toolchain (composer, phpunit, node, npm, yarn, git, vim, sudo, the mysql and psql clients) and Xdebug; it runs as uid 10001, uses runit as PID 1, and serves one fixed document root on 8080. What it keeps is the PHP surface of the series, including redis and memcached, opcache, the 100 MiB upload limit and a health check.</p>
+
   <h2>Idle memory</h2>
   <p><code>docker stats --no-stream</code>, after the stack was up and then left alone for 60 s:</p>
   <div class="table-scroll"><table>

@@ -251,6 +251,67 @@ version directory in laserstack_app plus `config/php<VV>` and
 `config/supervisord.<VV>` here, which
 [CONTRIBUTING.md](CONTRIBUTING.md) describes.
 
+## Production images
+
+`laserstack/app-prod:<series>` is the PHP surface of the development image of
+that series, built for one application on a server: nginx, php-fpm and runit,
+the extensions of the series, and nothing else. It is built from the Alpine
+release of the series, not from the development image, so the toolchain is not
+present in a lower layer. The nightly workflow publishes it with the
+development images, for amd64 and arm64, as `<series>`, `<php version>` and
+`latest` (8.5).
+
+Sizes from `docker images` on arm64, measured on 2026-12-10:
+
+| PHP series | `laserstack/app` | `laserstack/app-prod` | production is |
+| ---------- | ---------------- | --------------------- | ------------- |
+| `7.4`      | 277 MB           | 82.9 MB               | 3.3× smaller  |
+| `8.0`      | 249 MB           | 57.9 MB               | 4.3× smaller  |
+| `8.1`      | 331 MB           | 80.8 MB               | 4.1× smaller  |
+| `8.2`      | 308 MB           | 80.8 MB               | 3.8× smaller  |
+| `8.3`      | 314 MB           | 86.7 MB               | 3.6× smaller  |
+| `8.4`      | 318 MB           | 89.0 MB               | 3.6× smaller  |
+| `8.5`      | 328 MB           | 99.0 MB               | 3.3× smaller  |
+| `8.6`      | 340 MB           | 99.9 MB               | 3.4× smaller  |
+
+The production image does not have:
+
+- **the workstation toolchain**: no `composer`, `phpunit`, `node`, `npm`,
+  `yarn`, `git`, `vim` or `sudo`, and no `mysql` or `psql` client;
+- **xdebug**, so no profiler trigger can slow the application down;
+- **root**: every process runs as `app`, uid 10001;
+- **supervisord**: runit is PID 1 and restarts nginx and php-fpm when they exit;
+- **the multi-project vhost**: one fixed document root, with `server_name _`
+  (any Host) or the `APP_DOMAIN` given at build time;
+- **TLS**: it listens on 8080, so terminate TLS at a proxy or mount the
+  configuration of `examples/nginx`;
+- **application code or vendor**: the image carries neither, and it has no
+  composer to build them.
+
+It keeps the extensions of the series (mbstring, intl, gd, pdo_mysql,
+pdo_pgsql, mysqli, zip, xsl, sodium, pcntl, json, redis and memcached), opcache
+without timestamp checks, the 100 MiB upload limit, the 30-day static cache,
+the dotfile deny and a health check. Run it with an app mounted read-only:
+
+```sh
+docker run --init -p 8080:8080 \
+  -v /srv/app:/var/www/app:ro \
+  -v app-storage:/var/www/app/storage \
+  laserstack/app-prod:8.5
+```
+
+The build adapts it to one application:
+
+```sh
+APP_DOMAIN=app.example.com ./prod/build.sh 8.5          # one server_name
+TRUST_FORWARDED_PROTO=1 TRUSTED_PROXY=10.0.0.0/8 \
+  ./prod/build.sh 8.5                                   # behind a TLS balancer
+PHP_MAX_CHILDREN=32 HEALTH_PATH=/up ./prod/build.sh 8.5 # pool and probe
+```
+
+[PRODUCTION.md](https://github.com/sdbruder/laserstack_app/blob/master/PRODUCTION.md)
+in laserstack_app has the checks, the nginx examples and the reasoning.
+
 ## PROFILES setup
 
 `PROFILES` define a comma separated list of additional containers you want to

@@ -58,6 +58,13 @@
 
   <hr>
 
+  <h2>Just shipped — 0.17.0, 2026-12-10</h2>
+  <ul>
+    <li><strong>Production images</strong>: <code>laserstack/app-prod:&lt;series&gt;</code> for every series from 7.4 to 8.6, published by the nightly workflow with the development images, for amd64 and arm64. Each image is built from the Alpine release of its series, not as an overlay on the development image, so the toolchain is not in a lower layer: 58–100 MB against 249–340 MB;</li>
+    <li><strong>What they leave out</strong>: composer, phpunit, node, npm, yarn, git, vim, sudo, the mysql and psql clients and Xdebug. No root either: every process runs as uid 10001. runit replaces supervisord, the document root is fixed, and TLS belongs to a proxy;</li>
+    <li><strong>Built for one application</strong>: <code>APP_DOMAIN</code>, <code>TRUST_FORWARDED_PROTO</code> with <code>TRUSTED_PROXY</code>, <code>PHP_MAX_CHILDREN</code> and <code>HEALTH_PATH</code> adapt the image at build time. It keeps the extensions of the series, opcache, the 100 MiB upload limit, the dotfile deny and a health check.</li>
+  </ul>
+
   <h2>Just shipped — 0.16.0, 2026-12-02</h2>
   <ul>
     <li><strong>Laravel Rust and Laravel Go join the stack</strong>: a <code>Cargo.toml</code> that depends on <code>laravel-rust</code>, or a <code>go.mod</code> that requires <code>go.laravel.com</code>, is identified by its own driver. The vhost proxies the project name to the server the framework runs, with the same certificate, dashboard and <code>laser list</code> entry as any PHP project. One shared proxy template, no new container;</li>

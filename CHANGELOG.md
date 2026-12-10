@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+## [0.17.0] 2026-12-10
+
+### Added
+
+- Production images: `laserstack/app-prod:<series>` for every series from 7.4
+  to 8.6, published by the nightly workflow together with the development
+  images. The production image carries the PHP surface of its series without
+  the workstation toolchain: nginx, php-fpm and runit, the extensions of the
+  series, uid 10001, a health check, `expose_php=Off`, a fixed document root
+  and a dotfile deny. It measures 58–100 MB against 249–340 MB for the
+  development image, because it builds from the Alpine release of the series
+  instead of removing packages from the development image. Tags are the series,
+  the exact PHP version and `latest` (8.5), for amd64 and arm64; `APP_DOMAIN`,
+  `TRUST_FORWARDED_PROTO`, `TRUSTED_PROXY`, `PHP_MAX_CHILDREN` and
+  `HEALTH_PATH` adapt it to one application behind a proxy.
+
 ### Changed
 
 - The versions table follows the images of 8 December: PHP 8.3.37, 8.4.28 and
