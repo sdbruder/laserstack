@@ -32,7 +32,7 @@
 </div></section>
 
 <section><div class="wrap prose">
-  <h2>1 · Serve several projects at once</h2>
+  <h2 id="serve-several-projects">1 · Serve several projects at once <a class="anchor" href="#serve-several-projects" aria-label="Link to this example">#</a></h2>
   <pre><code>ls ~/src          <span class="out"># projecta  projectb  projectc  laserstack</span>
 cd ~/src/laserstack
 laser up -d
@@ -44,7 +44,7 @@ laser up -d
 # 127.0.0.1 projecta.test projectb.test projectc.test</code></pre>
   <p>Three sites, two containers (app and database), no per-project setup. Add a fourth project later and run <code>laser up -d</code> again, or <code>laser scan</code> while the stack is already up.</p>
 
-  <h2>2 · Give one project its own nginx config</h2>
+  <h2 id="custom-nginx">2 · Give one project its own nginx config <a class="anchor" href="#custom-nginx" aria-label="Link to this example">#</a></h2>
   <p>Put a <code>laserstack-nginx.conf</code> in the project root — the generic driver installs it as the vhost of that project:</p>
   <pre><code>cat &gt; ~/src/myapp/laserstack-nginx.conf &lt;&lt;'CONF'
 server {
@@ -66,7 +66,7 @@ CONF
 laser scan
 <span class="out">SCAN: /Users/you/src/myapp identified as generic.</span></code></pre>
 
-  <h2>3 · Run the whole stack on another PHP version</h2>
+  <h2 id="another-php-version">3 · Run the whole stack on another PHP version <a class="anchor" href="#another-php-version" aria-label="Link to this example">#</a></h2>
   <pre><code>cd ~/src/laserstack
 sed -i '' 's/^PHP_VERSION=.*/PHP_VERSION=8.6/' .env     <span class="out"># or edit the file</span>
 laser down
@@ -75,7 +75,7 @@ laser appexec php -v | sed -n '1p'
 <span class="out">PHP 8.6.0 (cli) …</span></code></pre>
   <p>One <code>app</code> container serves every project, and <code>PHP_VERSION</code> is the version of the stack; a project can ask for its own in a <code>.laserstack</code> file, which <code>laser use php 8.5</code> writes, and the stack then starts one container per version in use. The database is still one version per engine, and several database versions in parallel are on the <a href="roadmap.html">roadmap</a>.</p>
 
-  <h2>4 · Switch a project from MySQL to PostgreSQL</h2>
+  <h2 id="switch-postgresql">4 · Switch a project from MySQL to PostgreSQL <a class="anchor" href="#switch-postgresql" aria-label="Link to this example">#</a></h2>
   <pre><code><span class="out"># .env of the stack</span>
 PROFILES=postgres
 POSTGRES_VERSION=16
@@ -95,7 +95,7 @@ laser psql -c '\l'
 cd ~/src/myapp &amp;&amp; laser artisan migrate</code></pre>
   <p>The postgres service keeps its data in its own volume, so switching between engines (or back) never mixes data directories.</p>
 
-  <h2>5 · Try the database version you are about to deploy on</h2>
+  <h2 id="database-version">5 · Try the database version you are about to deploy on <a class="anchor" href="#database-version" aria-label="Link to this example">#</a></h2>
   <pre><code>cd ~/src/laserstack
 sed -i '' 's/^MYSQL_VERSION=.*/MYSQL_VERSION=9.7/' .env
 laser up -d            <span class="out"># 9.7 gets its own data volume, 8.0 keeps its data</span>
@@ -104,7 +104,7 @@ laser mysql -e 'select version()'
 cd ~/src/myapp &amp;&amp; laser artisan migrate &amp;&amp; laser test</code></pre>
   <div class="note"><strong>MySQL 8.4 and newer:</strong> their accounts use <code>caching_sha2_password</code>, which the app image's <code>mysql</code> client cannot do. Applications and PDO are fine; use <code>laser mysql</code> for a shell, which runs the client of the database container.</div>
 
-  <h2>6 · Add redis and use it in Laravel</h2>
+  <h2 id="redis">6 · Add redis and use it in Laravel <a class="anchor" href="#redis" aria-label="Link to this example">#</a></h2>
   <pre><code><span class="out"># .env of the stack</span>
 PROFILES=mysql,redis
 REDIS_VERSION=8.10
@@ -118,14 +118,14 @@ CACHE_STORE=redis</code></pre>
 laser appexec php -r '$r=new Redis();$r->connect("redis",6379);echo $r->ping(),PHP_EOL;'
 <span class="out">+PONG</span></code></pre>
 
-  <h2>7 · Put a project on a public URL for a demo</h2>
+  <h2 id="public-url">7 · Put a project on a public URL for a demo <a class="anchor" href="#public-url" aria-label="Link to this example">#</a></h2>
   <pre><code>cd ~/src/myapp
 laser share
 <span class="out">ngrok by @inconshreveable ...</span>
 <span class="out">Forwarding  https://1a2b3c4d.ngrok.io -&gt; http://host.docker.internal:80</span></code></pre>
   <p>The tunnel points at the stack, with the host header of the project, so the demo is the project as it behaves locally.</p>
 
-  <h2>8 · Look at what the stack is doing</h2>
+  <h2 id="inspect-stack">8 · Look at what the stack is doing <a class="anchor" href="#inspect-stack" aria-label="Link to this example">#</a></h2>
   <pre><code>laser ps                       <span class="out"># containers, images, ports</span>
 laser stats                    <span class="out"># docker stats, live</span>
 laser logs --tail 50 db        <span class="out"># one service</span>
@@ -134,14 +134,14 @@ laser appexec supervisorctl status
 <span class="out">php-fpm    RUNNING   pid 13, uptime 0:02:14</span>
 laser mysql -e 'select version(), @@hostname'</code></pre>
 
-  <h2>9 · Reset a stack that misbehaves</h2>
+  <h2 id="reset-stack">9 · Reset a stack that misbehaves <a class="anchor" href="#reset-stack" aria-label="Link to this example">#</a></h2>
   <pre><code>laser down &amp;&amp; laser up -d            <span class="out"># containers and network, data kept</span>
 laser logs --tail 100 app           <span class="out"># what went wrong</span>
 laser down -v                       <span class="out"># also removes the data volumes: databases are empty after this</span>
 test/smoke.sh 8.5                   <span class="out"># check the stack itself, not your project</span></code></pre>
   <p>There is no hidden state to clear: what the stack owns is the containers, the network and the named volumes.</p>
 
-  <h2>10 · Keep the stack up to date</h2>
+  <h2 id="update-stack">10 · Keep the stack up to date <a class="anchor" href="#update-stack" aria-label="Link to this example">#</a></h2>
   <p>The app images are rebuilt every night, so a patch release of your PHP series shows up in the tag you already run. Two commands, and the first one changes nothing:</p>
   <pre><code>$ laser update --check
 -- the checkout
@@ -167,7 +167,7 @@ Already up to date.
 -- the app container now runs PHP 8.2.35</span></code></pre>
   <p>Both blocks above are one real run: the image was already the newest, so docker-compose reported <code>Running</code> and nothing was recreated. When the pulled image differs, the same command reports <code>Recreated</code> for that container only, and the last line prints the version that is running now. Databases, volumes and <code>.env</code> are not part of this: it moves code and images, nothing else.</p>
 
-  <h2>11 · Serve a Laravel Rust or Laravel Go project</h2>
+  <h2 id="rust-go">11 · Serve a Laravel Rust or Laravel Go project <a class="anchor" href="#rust-go" aria-label="Link to this example">#</a></h2>
   <pre><code>cd ~/src
 laravel new rust-app --rust      <span class="out"># or --go, from the Laravel CLI</span>
 cd rust-app &amp;&amp; laravel serve     <span class="out"># Rust; laravel dev for Go, listens on :8000</span>
@@ -178,7 +178,7 @@ curl -I http://rust-app.localdev.it/
 <span class="out">HTTP/1.1 200 OK</span></code></pre>
   <p>Nothing joins the app image: the framework's server stays on your machine and nginx is the front door, with the same name, certificate and dashboard as a PHP project. A second project needs a second port — <code>SERVER_PORT=8001</code> in its <code>.env</code>, or <code>RUST_PORT</code>/<code>GO_PORT</code> in <code>.laserstack</code>. On Linux the server starts with <code>SERVER_HOST=0.0.0.0</code> so the container reaches it.</p>
 
-  <h2 id="production-image">12 · Build a production image from the development image</h2>
+  <h2 id="production-image">12 · Build a production image from the development image <a class="anchor" href="#production-image" aria-label="Link to this example">#</a></h2>
   <p>Two stages in one Dockerfile: <code>laserstack/app</code> has composer, node and npm and builds the application; <code>laserstack/app-prod</code> has nginx and php-fpm and runs it. Both stages take the same <code>PHP_VERSION</code>, so the runtime is the series that built the code. Put these two files in the application root:</p>
   <pre><code># syntax=docker/dockerfile:1
 ARG PHP_VERSION=8.4

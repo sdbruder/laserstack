@@ -273,6 +273,10 @@
       <h3>What it does not have</h3>
       <p>No composer, phpunit, node, npm, yarn, git, vim, sudo, mysql or psql client. No Xdebug. No root: every process runs as uid 10001. No supervisord. No multi-project vhost: one fixed document root and <code>server_name _</code> or <code>APP_DOMAIN</code>. No TLS: it listens on 8080, so terminate TLS at a proxy. No application code or vendor.</p>
     </article>
+    <article class="feature">
+      <h3>Build an app image</h3>
+      <p>Composer and node stay in the development image. A two-stage Dockerfile builds with <code>laserstack/app</code> and copies the result into <code>laserstack/app-prod</code> of the same series. <a href="examples.html#production-image">The Dockerfile and the traps →</a></p>
+    </article>
   </div>
   <pre><code>docker run --init -p 8080:8080 \
   -v /srv/app:/var/www/app:ro \

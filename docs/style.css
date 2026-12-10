@@ -286,6 +286,10 @@ body::before {
 /* the header CTA and the hero buttons need light text on the darker light-mode accent */
 @media (prefers-color-scheme: light) { .btn.primary { color: #fff; } }
 
+/* --- permalink of an example heading --- */
+.prose h2 .anchor { margin-left: .35rem; color: var(--muted); font-weight: 400; text-decoration: none; opacity: .5; }
+.prose h2 .anchor:hover, .prose h2 .anchor:focus { color: var(--accent); opacity: 1; text-decoration: none; }
+
 /* --- 0.16.0: the ribbon that announces the newest frameworks --- */
 
 .announce {
