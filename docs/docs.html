@@ -202,15 +202,27 @@ laser update            <span class="out"># the same, then restart the container
 
   <h3>Build an application image</h3>
   <p>Two stages in one Dockerfile: the development image has composer and node and builds the application, the production image of the same series runs it.</p>
-  <pre><code>ARG PHP_VERSION=8.4
+  <pre><code># One value selects both images, so the runtime is the series that built.
+ARG PHP_VERSION=8.4
 
+# Build stage: composer, node and npm live here, and none of it ships.
 FROM laserstack/app:${PHP_VERSION} AS build
 WORKDIR /app
+
+# The build context: this directory. .dockerignore keeps .env, vendor,
+# node_modules and the caches out of it.
 COPY . .
+
+# Install production PHP packages, build the assets, then drop node_modules
+# before the runtime copy (the build needs node, the runtime does not).
 RUN composer install --no-dev --optimize --no-progress \
  &amp;&amp; npm ci &amp;&amp; npm run build &amp;&amp; rm -rf node_modules
 
+# Runtime stage: nginx, php-fpm, runit, uid 10001.
 FROM laserstack/app-prod:${PHP_VERSION}
+
+# The finished application, owned by the runtime user so storage/ and
+# bootstrap/cache/ stay writable by php-fpm.
 COPY --from=build --chown=app:app /app /var/www/app</code></pre>
   <pre><code>docker build --build-arg PHP_VERSION=8.4 -t myapp:latest .
 docker run --init -p 8080:8080 --env-file .env.production myapp:latest</code></pre>

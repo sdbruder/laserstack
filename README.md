@@ -318,15 +318,27 @@ Use the development image to build and the production image of the same series
 to run:
 
 ```dockerfile
+# One value selects both images, so the runtime is the series that built.
 ARG PHP_VERSION=8.4
 
+# Build stage: composer, node and npm live here, and none of it ships.
 FROM laserstack/app:${PHP_VERSION} AS build
 WORKDIR /app
+
+# The build context: this directory. .dockerignore keeps .env, vendor,
+# node_modules and the caches out of it.
 COPY . .
+
+# Install production PHP packages, build the assets, then drop node_modules
+# before the runtime copy (the build needs node, the runtime does not).
 RUN composer install --no-dev --optimize --no-progress \
  && npm ci && npm run build && rm -rf node_modules
 
+# Runtime stage: nginx, php-fpm, runit, uid 10001.
 FROM laserstack/app-prod:${PHP_VERSION}
+
+# The finished application, owned by the runtime user so storage/ and
+# bootstrap/cache/ stay writable by php-fpm.
 COPY --from=build --chown=app:app /app /var/www/app
 ```
 
