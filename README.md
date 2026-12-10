@@ -312,6 +312,39 @@ PHP_MAX_CHILDREN=32 HEALTH_PATH=/up ./prod/build.sh 8.5 # pool and probe
 [PRODUCTION.md](https://github.com/sdbruder/laserstack_app/blob/master/PRODUCTION.md)
 in laserstack_app has the checks, the nginx examples and the reasoning.
 
+### Build an application image
+
+Use the development image to build and the production image of the same series
+to run:
+
+```dockerfile
+ARG PHP_VERSION=8.4
+
+FROM laserstack/app:${PHP_VERSION} AS build
+WORKDIR /app
+COPY . .
+RUN composer install --no-dev --optimize --no-progress \
+ && npm ci && npm run build && rm -rf node_modules
+
+FROM laserstack/app-prod:${PHP_VERSION}
+COPY --from=build --chown=app:app /app /var/www/app
+```
+
+```sh
+docker build --build-arg PHP_VERSION=8.4 -t myapp:latest .
+docker run --init -p 8080:8080 --env-file .env.production myapp:latest
+```
+
+The complete Dockerfile and `.dockerignore` are in
+[examples/production](examples/production). Keep `.env`, `vendor`,
+`node_modules`, `public/build` and `bootstrap/cache/*.php` in the
+`.dockerignore`: a cache built with development packages breaks
+`package:discover` after `--no-dev`. `rm -rf node_modules` keeps the copy into
+the runtime stage small, `--chown=app:app` keeps `storage/` and
+`bootstrap/cache/` writable by uid 10001, and `--env-file` supplies
+`APP_KEY`, `DB_*` and the rest without baking them into the image. A Laravel 12
+application built this way measured 119 MB on PHP 8.4.
+
 ## PROFILES setup
 
 `PROFILES` define a comma separated list of additional containers you want to

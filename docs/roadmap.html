@@ -58,6 +58,12 @@
 
   <hr>
 
+  <h2>Just shipped — 0.17.1, 2026-12-10</h2>
+  <ul>
+    <li><strong>A production build guide</strong>: a two-stage Dockerfile that uses <code>laserstack/app</code> for composer, node and npm, then copies the result into <code>laserstack/app-prod</code> of the same series. It is in <a href="examples.html#production-image">the examples</a>, in <a href="docs.html#production-images">the reference</a> and in <a href="https://github.com/sdbruder/laserstack/tree/master/examples/production">examples/production</a>, with the traps: <code>.env</code> stays out, <code>bootstrap/cache/*.php</code> is excluded, <code>node_modules</code> is removed before the copy. A Laravel 12 application measured 119 MB on PHP 8.4;</li>
+    <li><strong>The production image passes the container environment to php-fpm</strong>: the pool kept the package default that clears it, so <code>docker run -e APP_KEY=…</code> and <code>-e DB_*</code> never reached the application. It now sets <code>clear_env = no</code>, as the development image already did, and the smoke test asserts that the value arrives.</li>
+  </ul>
+
   <h2>Just shipped — 0.17.0, 2026-12-10</h2>
   <ul>
     <li><strong>Production images</strong>: <code>laserstack/app-prod:&lt;series&gt;</code> for every series from 7.4 to 8.6, published by the nightly workflow with the development images, for amd64 and arm64. Each image is built from the Alpine release of its series, not as an overlay on the development image, so the toolchain is not in a lower layer: 58–100 MB against 249–340 MB;</li>

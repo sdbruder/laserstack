@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Examples — Laser Stack</title>
-<meta name="description" content="Copy-paste recipes for Laser Stack: many projects at once, a custom vhost, another PHP version, another database, another database version, redis, sharing and inspecting the stack.">
+<meta name="description" content="Copy-paste recipes for Laser Stack: many projects at once, a custom vhost, another PHP version, another database, another database version, redis, sharing, inspecting the stack, and building a production image from the development image.">
 <link rel="canonical" href="https://localdev.it/laserstack/examples.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Examples — Laser Stack">
-<meta property="og:description" content="Copy-paste recipes for Laser Stack: many projects at once, a custom vhost, another PHP version, another database, another database version, redis, sharing and inspecting the stack.">
+<meta property="og:description" content="Copy-paste recipes for Laser Stack: many projects at once, a custom vhost, another PHP version, another database, another database version, redis, sharing, inspecting the stack, and building a production image from the development image.">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a0c10">
@@ -177,6 +177,67 @@ cd ~/src/laserstack &amp;&amp; laser up -d
 curl -I http://rust-app.localdev.it/
 <span class="out">HTTP/1.1 200 OK</span></code></pre>
   <p>Nothing joins the app image: the framework's server stays on your machine and nginx is the front door, with the same name, certificate and dashboard as a PHP project. A second project needs a second port — <code>SERVER_PORT=8001</code> in its <code>.env</code>, or <code>RUST_PORT</code>/<code>GO_PORT</code> in <code>.laserstack</code>. On Linux the server starts with <code>SERVER_HOST=0.0.0.0</code> so the container reaches it.</p>
+
+  <h2 id="production-image">12 · Build a production image from the development image</h2>
+  <p>Two stages in one Dockerfile: <code>laserstack/app</code> has composer, node and npm and builds the application; <code>laserstack/app-prod</code> has nginx and php-fpm and runs it. Both stages take the same <code>PHP_VERSION</code>, so the runtime is the series that built the code. Put these two files in the application root:</p>
+  <pre><code># syntax=docker/dockerfile:1
+ARG PHP_VERSION=8.4
+
+# 1. Build: install PHP and front-end dependencies, compile the assets.
+FROM laserstack/app:${PHP_VERSION} AS build
+WORKDIR /app
+
+COPY composer.* ./
+RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist --no-progress
+
+COPY package*.json ./
+RUN if [ -f package-lock.json ]; then \
+      npm ci --no-audit --no-fund; \
+    else \
+      npm install --no-audit --no-fund; \
+    fi
+
+COPY . .
+
+RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scripts \
+ &amp;&amp; php artisan package:discover --ansi \
+ &amp;&amp; npm run build \
+ &amp;&amp; rm -rf node_modules
+
+# 2. Run: the production image of the same series, with the built application.
+FROM laserstack/app-prod:${PHP_VERSION}
+COPY --from=build --chown=app:app /app /var/www/app
+
+ENV APP_ENV=production \
+    APP_DEBUG=false</code></pre>
+  <pre><code>.git
+.env
+.env.*
+node_modules
+vendor
+public/build
+public/hot
+storage/logs/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+database/*.sqlite
+tests
+bootstrap/cache/*.php</code></pre>
+  <p>Build it, then run it with the application environment:</p>
+  <pre><code>docker build --build-arg PHP_VERSION=8.4 -t myapp:latest .
+docker run --init -p 8080:8080 --env-file .env.production myapp:latest
+<span class="out"># http://127.0.0.1:8080 answers, and the health check probes /</span></code></pre>
+  <ul>
+    <li><strong>never bake <code>.env</code> into the image</strong>: it is in the <code>.dockerignore</code>, and <code>--env-file</code> (or your orchestrator) supplies <code>APP_KEY</code>, <code>DB_*</code> and the rest. The production image passes the container environment to php-fpm;</li>
+    <li><strong><code>bootstrap/cache/*.php</code> is excluded</strong>: a cache built with development packages names providers that <code>--no-dev</code> removed (Laravel Pail is the usual one), and <code>php artisan package:discover</code> then fails. The build regenerates it;</li>
+    <li><strong><code>rm -rf node_modules</code></strong> keeps the copy into the runtime stage small: the build stage needs node, the runtime stage does not;</li>
+    <li><strong><code>--chown=app:app</code></strong> copies as uid 10001, so <code>storage/</code> and <code>bootstrap/cache/</code> stay writable and php-fpm can write its logs and views;</li>
+    <li><strong>change <code>npm run build</code></strong> to the build command of the project; a project without a front end drops the npm lines;</li>
+    <li><strong>pin the digest in production</strong> (<code>laserstack/app-prod:8.4@sha256:…</code>): the series tags move with the nightly rebuild. Rebuild with <code>HEALTH_PATH=/up</code> when the application has a health route;</li>
+    <li><strong>the result</strong>: a Laravel 12 application measured 119 MB on PHP 8.4, against 89 MB for the empty production image and 318 MB for the development image of the same series.</li>
+  </ul>
+  <p>The two files are in <a href="https://github.com/sdbruder/laserstack/tree/master/examples/production">examples/production</a>; <a href="docs.html#production-images">the production reference</a> has the image sizes and what the runtime leaves out.</p>
 </div></section>
 </main>
 <footer class="site"><div class="wrap">

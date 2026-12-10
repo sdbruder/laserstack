@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+## [0.17.1] 2026-12-10
+
+### Added
+
+- A two-stage Dockerfile example that builds an application with the
+  development image and runs it on the production image of the same series:
+  `laserstack/app` supplies composer, node and npm, `laserstack/app-prod`
+  supplies nginx and php-fpm, and the same `PHP_VERSION` selects both. The
+  example, its `.dockerignore` and the notes are in `examples/production`, on
+  the examples page and in the documentation. A Laravel 12 application built
+  this way measures 119 MB on PHP 8.4, against 89 MB for the empty production
+  image and 318 MB for the development image.
+
+### Fixed
+
+- The production images pass the container environment to php-fpm
+  (`clear_env = no`), so `docker run -e APP_KEY=…` and `-e DB_*` reach the
+  application. The package default cleared the environment and a Laravel
+  application answered 500; the smoke test now asserts that the value arrives.
+
 ## [0.17.0] 2026-12-10
 
 ### Added
