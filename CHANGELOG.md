@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+### Fixed
+
+- The PHP 8.6 `php.ini` no longer sets `session.sid_length` or
+  `session.sid_bits_per_character`. PHP 8.6 deprecates both and printed a
+  startup deprecation warning for each.
+
 ## [0.17.1] 2026-12-10
 
 ### Added
