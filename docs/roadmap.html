@@ -58,6 +58,11 @@
 
   <hr>
 
+  <h2>Just shipped — 0.17.2, 2026-12-19</h2>
+  <ul>
+    <li><strong>PHP 8.6 starts without deprecation warnings</strong>: the stack <code>config/php86/php.ini</code> set <code>session.sid_length</code> and <code>session.sid_bits_per_character</code>, which PHP 8.6 deprecates at startup. Both settings are gone from the 8.6 series; the other series keep them. The stack configuration comes from the checkout, so <code>laser update</code> picks the change up and restarts the containers, with no image rebuild.</li>
+  </ul>
+
   <h2>Just shipped — 0.17.1, 2026-12-10</h2>
   <ul>
     <li><strong>A production build guide</strong>: a two-stage Dockerfile that uses <code>laserstack/app</code> for composer, node and npm, then copies the result into <code>laserstack/app-prod</code> of the same series. It is in <a href="examples.html#production-image">the examples</a>, in <a href="docs.html#production-images">the reference</a> and in <a href="https://github.com/sdbruder/laserstack/tree/master/examples/production">examples/production</a>, with the traps: <code>.env</code> stays out, <code>bootstrap/cache/*.php</code> is excluded, <code>node_modules</code> is removed before the copy. A Laravel 12 application measured 119 MB on PHP 8.4;</li>
