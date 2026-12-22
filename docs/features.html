@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Features — Laser Stack</title>
-<meta name="description" content="What Laser Stack does: many projects in one stack, selectable PHP and database versions, config in the repository, a small CLI, and a smoke test over every version.">
+<meta name="description" content="What Laser Stack does: many projects in one stack, per-project PHP versions and services in .laserstack, selectable database versions, config in the repository, a small CLI, and a smoke test over every version.">
 <link rel="canonical" href="https://localdev.it/laserstack/features.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Features — Laser Stack">
-<meta property="og:description" content="Many projects in one stack, versions as variables, config in git, Alpine images, tested over every version.">
+<meta property="og:description" content="Many projects in one stack, PHP versions and services per project, versions as variables, config in git, Alpine images, tested over every version.">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a0c10">
@@ -49,6 +49,15 @@
     <li><code>laser scan</code> hashes the vhosts of the container before and after, so it restarts nginx only when something really changed.</li>
   </ul>
   <p><code>laser up -d</code> scans the projects and starts nginx with their vhosts, so adding or removing one needs no second command. <code>laser scan</code> runs the same walk while the stack is up. Nothing is generated into your checkout.</p>
+
+  <h2>PHP versions and services per project</h2>
+  <p>A project states what it needs in a <code>.laserstack</code> file in its root: <code>PHP_VERSION=8.6</code> selects its php-fpm worker, and <code>SERVICES=redis,mysql</code> selects the service containers that only it needs. <code>laser use php 8.6</code>, <code>laser use redis</code> and <code>laser use redis off</code> write those lines and run <code>laser up -d</code> plus <code>laser scan</code>.</p>
+  <ul>
+    <li><code>laser up</code> activates the <code>PROFILES</code> of <code>.env</code> plus the PHP worker and the <code>SERVICES</code> of every project, so a stack at <code>PHP_VERSION=8.5</code> and <code>PROFILES=mariadb</code> serves a project that asks for PHP 8.6, redis and mysql;</li>
+    <li>one php-fpm-only worker per version in use sits behind the app container's nginx, with no nginx of its own and no published port;</li>
+    <li>MySQL and MariaDB can run side by side: the default engine keeps the <code>db</code> alias and port 3306, the other answers to its own name and publishes 3307. A project points its <code>DB_HOST</code> at the engine it declares;</li>
+    <li>a project without a <code>.laserstack</code> behaves exactly as before, and <code>laser list</code> and the dashboard show each project's version and services.</li>
+  </ul>
 
   <h2>Laravel Rust and Laravel Go, behind the same door</h2>
   <p>The newest Laravel runtimes compile to a binary that runs its own HTTP server. Laser Stack does not put them behind php-fpm: nginx stays the front door, and the vhost of the project proxies every request to the server the project runs on your machine.</p>

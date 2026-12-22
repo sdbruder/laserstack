@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap — Laser Stack</title>
-<meta name="description" content="What Laser Stack ships next: several database servers at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.16.0.">
+<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.18.0.">
 <link rel="canonical" href="https://localdev.it/laserstack/roadmap.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Roadmap — Laser Stack">
@@ -28,7 +28,7 @@
 <section class="hero"><div class="wrap">
   <p class="eyebrow">Roadmap</p>
   <h1>What comes next, in the open.</h1>
-  <p class="lede">Two things are missing from the picture and both are written down with their design, not just as a wish: per-project database versions — a project picks its own PHP version already, one container per version in use — and a local DNS the stack maintains itself. The full notes live in the repository, in the TODO section of <a href="https://github.com/sdbruder/laserstack/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
+  <p class="lede">Two things are missing from the picture and both are written down with their design, not just as a wish: per-project database versions — a project picks its own PHP version, its database engine and its services already — and a local DNS the stack maintains itself. The full notes live in the repository, in the TODO section of <a href="https://github.com/sdbruder/laserstack/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
 </div></section>
 
 <section><div class="wrap prose">
@@ -57,6 +57,13 @@
   <p><strong>Mostly moot, and worth saying:</strong> the domain <code>localdev.it</code> already does this without any daemon. Every name under it resolves to <code>127.0.0.1</code> and <code>::1</code> for anyone, so <code>SUFFIX=localdev.it</code> gives every project a working name with nothing installed and nothing to maintain — which is why it is the default of <code>env.example</code> now, and a project needs no DNS step at all. What remains above is the convenience of a suffix of the user's own.</p>
 
   <hr>
+
+  <h2>Just shipped — 0.18.0, 2026-12-22</h2>
+  <ul>
+    <li><strong>PHP versions and services per project</strong>: a <code>.laserstack</code> file states <code>PHP_VERSION=8.6</code> and <code>SERVICES=redis,mysql</code>, and <code>laser up</code> activates the <code>PROFILES</code> of <code>.env</code> plus the worker and the services of every project. A stack at <code>PHP_VERSION=8.5</code> and <code>PROFILES=mariadb</code> can serve a project that needs PHP 8.6, redis and mysql. <code>laser use redis</code> and <code>laser use redis off</code> write the line, and <code>laser list</code> and the dashboard show each project's services;</li>
+    <li><strong>MySQL and MariaDB can run at the same time</strong>: the default engine keeps the <code>db</code> alias and host port 3306, the other engine answers to its own name and publishes 3307. <code>laser mysql</code> follows the database engine a project declares in its <code>.laserstack</code>, or the default engine of the stack;</li>
+    <li><strong><code>laser use</code> no longer edits <code>PROFILES</code> in <code>.env</code></strong>: the per-project declarations are resolved at every <code>laser up</code>, and <code>laser use php off</code> keeps the <code>SERVICES</code> line of the project.</li>
+  </ul>
 
   <h2>Just shipped — 0.17.2, 2026-12-19</h2>
   <ul>

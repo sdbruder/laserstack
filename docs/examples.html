@@ -73,7 +73,7 @@ laser down
 laser up -d
 laser appexec php -v | sed -n '1p'
 <span class="out">PHP 8.6.0 (cli) …</span></code></pre>
-  <p>One <code>app</code> container serves every project, and <code>PHP_VERSION</code> is the version of the stack; a project can ask for its own in a <code>.laserstack</code> file, which <code>laser use php 8.5</code> writes, and the stack then starts one container per version in use. The database is still one version per engine, and several database versions in parallel are on the <a href="roadmap.html">roadmap</a>.</p>
+  <p>One <code>app</code> container serves every project, and <code>PHP_VERSION</code> is the version of the stack; a project can ask for its own version and services in a <code>.laserstack</code> file (<code>PHP_VERSION=8.6</code>, <code>SERVICES=redis,mysql</code>), which <code>laser use</code> writes, and <code>laser up</code> then starts one container per version and service in use. The database engine and services are per project; the version of an engine is still one per stack, and several database versions in parallel are on the <a href="roadmap.html">roadmap</a>.</p>
 
   <h2 id="switch-postgresql">4 · Switch a project from MySQL to PostgreSQL <a class="anchor" href="#switch-postgresql" aria-label="Link to this example">#</a></h2>
   <pre><code><span class="out"># .env of the stack</span>
@@ -117,6 +117,7 @@ CACHE_STORE=redis</code></pre>
   <pre><code>cd ~/src/laserstack &amp;&amp; laser up -d
 laser appexec php -r '$r=new Redis();$r->connect("redis",6379);echo $r->ping(),PHP_EOL;'
 <span class="out">+PONG</span></code></pre>
+  <p>To give redis to one project only, leave it out of <code>PROFILES</code> and put <code>SERVICES=redis</code> in that project's <code>.laserstack</code> (<code>laser use redis</code> writes it). <code>laser up -d</code> starts redis while a project asks for it and stops it when <code>laser use redis off</code> removes the line.</p>
 
   <h2 id="public-url">7 · Put a project on a public URL for a demo <a class="anchor" href="#public-url" aria-label="Link to this example">#</a></h2>
   <pre><code>cd ~/src/myapp

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laser Stack — a lean local development stack for many projects</title>
-<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust and Laravel Go projects at once in a small set of Alpine containers: one nginx, one PHP-FPM, one database server. Pick the versions with a variable.">
+<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust and Laravel Go projects at once in a small set of Alpine containers: one nginx, one PHP-FPM per version, and the services each project declares in .laserstack. Pick versions with a variable.">
 <link rel="canonical" href="https://localdev.it/laserstack/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Laser Stack">
 <meta property="og:title" content="Laser Stack — a lean local development stack for many projects">
-<meta property="og:description" content="Many projects, one small set of containers: Laravel, Symfony, WordPress, Laravel Rust and Laravel Go. Alpine images, versions you select with a variable, config in git, no VM.">
+<meta property="og:description" content="Many projects, one small set of containers: per-project PHP versions and services in .laserstack, MySQL and MariaDB side by side, Laravel, Symfony, WordPress, Laravel Rust and Laravel Go. Alpine images, no VM.">
 <meta property="og:url" content="https://localdev.it/laserstack/">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,10 +30,10 @@
 <section class="hero"><div class="wrap">
   <p class="eyebrow">the localdev.it stack · macOS · Linux · WSL2</p>
   <h1>Many projects.<br>One small stack.</h1>
-  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, one database server. And now <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door. No VM, no per-project containers, no dashboard application to install.</p>
-  <a class="announce" href="#production">
-    <span class="badge">New in 0.17</span>
-    <span><strong>Production images</strong>: <code>laserstack/app-prod</code> carries the same PHP series without the toolchain — 58–100 MB against 249–340 MB, non-root, with a health check, rebuilt nightly.</span>
+  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, and the services each project declares. <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door. No VM, no per-project containers, no dashboard application to install.</p>
+  <a class="announce" href="#services">
+    <span class="badge">New in 0.18</span>
+    <span><strong>Services per project</strong>: declare <code>PHP_VERSION=8.6</code> and <code>SERVICES=redis,mysql</code> in <code>.laserstack</code>; <code>laser up</code> starts them next to the stack default. MySQL and MariaDB can run side by side.</span>
     <span class="arrow">→</span>
   </a>
   <div class="actions">
@@ -86,12 +86,13 @@
 
     <article class="feature">
       <div class="mock">
-        <div class="row"><span class="url">projecta</span><span class="mock-k">.laserstack 8.5</span><span class="pill end">php85</span></div>
+        <div class="row"><span class="url">projecta</span><span class="mock-k">.laserstack 8.6</span><span class="pill end">php86</span></div>
+        <div class="row"><span class="url">projecta</span><span class="mock-k">SERVICES=redis,mysql</span><span class="pill end">svc</span></div>
         <div class="row"><span class="url">projectb</span><span class="mock-k">no file</span><span class="pill end">app</span></div>
         <div class="row mock-foot"><span>the app container stays the front door</span></div>
       </div>
-      <h3>A PHP version per project</h3>
-      <p>A project states the PHP it needs in a <code>.laserstack</code> file — <code>laser use php 8.5</code> writes it — and the stack starts one php-fpm worker for that version: the same image, no nginx of its own and no published port. 7.4 to 8.6.</p>
+      <h3>PHP and services per project</h3>
+      <p>A project states the PHP it needs in a <code>.laserstack</code> file — <code>PHP_VERSION=8.6</code>, <code>SERVICES=redis,mysql</code> — and the stack starts one php-fpm worker for that version and the service containers the project asks for. 7.4 to 8.6; <code>laser use</code> writes the file.</p>
     </article>
 
     <article class="feature">
@@ -134,23 +135,23 @@
 <section id="services"><div class="wrap">
   <p class="kicker">02 · Services</p>
   <h2>Every service behind a profile.</h2>
-  <p class="section-lede"><code>PROFILES</code> decides what runs. Each server is a small upstream image, and its version is a variable in <code>.env</code> with a directory in <code>config/</code>.</p>
+  <p class="section-lede"><code>PROFILES</code> sets the stack-wide containers, and a project adds what only it needs in <code>.laserstack</code> (<code>SERVICES=redis,mysql</code>). Each server is a small upstream image, and its version is a variable in <code>.env</code> with a directory in <code>config/</code>.</p>
   <div class="svcs">
 
     <article class="svc">
-      <div class="svc-top"><span class="badge">My</span><span class="port">:3306</span></div>
+      <div class="svc-top"><span class="badge">My</span><span class="port">:3306 · :3307</span></div>
       <h3>MySQL</h3>
       <p class="svc-meta">Database</p>
-      <p>The database server, and the <code>db</code> service name every project uses.</p>
+      <p>The database server. <code>db</code> names it when it is the default engine, <code>mysql</code> always does.</p>
       <div class="pills"><span>8.0</span><span>8.4</span><span>9.7</span><span>26.10</span></div>
       <p class="profile">PROFILES=mysql</p>
     </article>
 
     <article class="svc">
-      <div class="svc-top"><span class="badge">Ma</span><span class="port">:3306</span></div>
+      <div class="svc-top"><span class="badge">Ma</span><span class="port">:3306 · :3307</span></div>
       <h3>MariaDB</h3>
       <p class="svc-meta">Database</p>
-      <p>The community fork of MySQL, under the same <code>db</code> alias.</p>
+      <p>The community fork of MySQL. <code>db</code> names it when it is the default engine, <code>mariadb</code> always does.</p>
       <div class="pills"><span>10.11</span><span>11.4</span><span>11.8</span><span>12.3</span><span>13.0</span></div>
       <p class="profile">PROFILES=mariadb</p>
     </article>
@@ -240,7 +241,7 @@
     <div class="stat"><b>113 MiB</b><span>idle memory for the app and the database together</span></div>
     <div class="stat"><b>2.9 s</b><span>from <code>laser up -d</code> to nginx and php-fpm serving</span></div>
     <div class="stat"><b>297 MB</b><span>the PHP 8.2 app image, 244–327 MB across 7.4–8.6</span></div>
-    <div class="stat"><b>7.4 – 8.6</b><span>PHP versions, chosen per project in <code>.laserstack</code></span></div>
+    <div class="stat"><b>7.4 – 8.6</b><span>PHP versions and services, chosen per project in <code>.laserstack</code></span></div>
     <div class="stat"><b>nightly</b><span>the app images are rebuilt in CI, newest PHP patch included</span></div>
     <div class="stat"><b>6</b><span>database engines, each with selectable versions</span></div>
   </div>
@@ -410,6 +411,10 @@
     <details>
       <summary>Can two projects use different PHP versions?</summary>
       <p>Yes. A project states the version and the services it needs in <code>.laserstack</code> (<code>PHP_VERSION=8.6</code>, <code>SERVICES=redis,mysql</code>), and the stack starts one php-fpm worker for that version and the service containers next to the <code>app</code> container. 7.4 to 8.6. The database is still one version per engine.</p>
+    </details>
+    <details>
+      <summary>Can one project use MySQL while the stack uses MariaDB?</summary>
+      <p>Yes. Put <code>SERVICES=mysql</code> in the project's <code>.laserstack</code> and set <code>DB_HOST=mysql</code> in its <code>.env</code>; <code>laser up</code> starts MySQL next to the default MariaDB. The default engine keeps the <code>db</code> alias and port 3306, the other answers to its own name and port 3307. <code>laser mysql</code> inside the project follows <code>SERVICES</code>.</p>
     </details>
     <details>
       <summary>Do I need a hosts file?</summary>
