@@ -149,9 +149,32 @@ function php_at(string $path): ?string
     if ($file === false || preg_match('/^PHP_VERSION=(.+)$/m', $file, $matches) !== 1) {
         return null;
     }
-    $version = trim($matches[1]);
+    $version = trim($matches[1], " \t\r\n\"'");
 
     return $version === '' ? null : $version;
+}
+
+/**
+ * The services a project asks for in the SERVICES line of its `.laserstack`:
+ * redis, mysql, mariadb, postgres, memcached, elasticsearch or a cloud
+ * emulator. The file is read, never sourced.
+ *
+ * @return list<string>
+ */
+function project_services(string $path): array
+{
+    $file = @file_get_contents($path . '/.laserstack');
+    if ($file === false || preg_match('/^SERVICES=(.*)$/m', $file, $matches) !== 1) {
+        return [];
+    }
+    $names = [];
+    foreach (preg_split('/[,\s]+/', trim($matches[1], " \t\r\n\"'")) ?: [] as $name) {
+        if ($name !== '') {
+            $names[] = $name;
+        }
+    }
+
+    return $names;
 }
 
 /**
@@ -187,24 +210,46 @@ function driver(string $path): ?string
 }
 
 /**
- * The profiles the .env of the checkout enables, or null when that file cannot be
- * read: a service of an enabled profile that does not answer is a fault, a
- * service of a profile that is off is simply not running.
+ * The active profiles: the PROFILES of .env, or the one the container carries,
+ * plus the PHP worker and the SERVICES every project declares in its
+ * `.laserstack`. Returns null when no source can be read: a service of an
+ * enabled profile that does not answer is a fault, a service of a profile that
+ * is off is simply not running.
+ *
+ * @return list<string>|null
  */
-function enabledProfiles(string $envFile): ?array
+function enabledProfiles(string $envFile, string $projectsDir, string $phpVersion): ?array
 {
     $file = @file_get_contents($envFile);
-    if ($file === false) {
-        return null;
-    }
-    if (preg_match('/^PROFILES=(.*)$/m', $file, $match) !== 1) {
-        return [];
+    if ($file !== false) {
+        $raw = preg_match('/^PROFILES=(.*)$/m', $file, $match) === 1 ? $match[1] : '';
+    } else {
+        $raw = getenv('PROFILES');
+        if ($raw === false) {
+            return null;
+        }
     }
     $names = [];
-    foreach (explode(',', trim($match[1], " \t\"'")) as $name) {
+    $add = static function (string $name) use (&$names): void {
         $name = trim($name);
-        if ($name !== '') {
+        if ($name !== '' && !in_array($name, $names, true)) {
             $names[] = $name;
+        }
+    };
+    foreach (explode(',', trim($raw, " \t\r\n\"'")) as $name) {
+        $add($name);
+    }
+    foreach (scandir($projectsDir) ?: [] as $entry) {
+        if ($entry === '.' || $entry === '..' || $entry[0] === '.' || !is_dir($projectsDir . '/' . $entry)) {
+            continue;
+        }
+        $path = $projectsDir . '/' . $entry;
+        $php = php_at($path);
+        if ($php !== null && $php !== $phpVersion) {
+            $add('php' . str_replace('.', '', $php));
+        }
+        foreach (project_services($path) as $name) {
+            $add($name);
         }
     }
 
@@ -276,26 +321,19 @@ function project_statuses(array $names, string $suffix, float $timeout = 0.8): a
 }
 
 $services = [
-    ['label' => 'MySQL', 'host' => 'db', 'port' => 3306, 'engine' => 'mysql', 'profile' => 'mysql'],
-    ['label' => 'MariaDB', 'host' => 'mariadb', 'port' => 3306, 'engine' => 'mariadb', 'profile' => 'mariadb'],
-    ['label' => 'PostgreSQL', 'host' => 'postgres', 'port' => 5432, 'engine' => null, 'profile' => 'postgres'],
-    ['label' => 'redis', 'host' => 'redis', 'port' => 6379, 'engine' => null, 'profile' => 'redis'],
-    ['label' => 'memcached', 'host' => 'memcached', 'port' => 11211, 'engine' => null, 'profile' => 'memcached'],
-    ['label' => 'Elasticsearch', 'host' => 'elasticsearch', 'port' => 9200, 'engine' => null, 'profile' => 'elasticsearch'],
+    ['label' => 'MySQL', 'host' => 'mysql', 'port' => 3306, 'profile' => 'mysql'],
+    ['label' => 'MariaDB', 'host' => 'mariadb', 'port' => 3306, 'profile' => 'mariadb'],
+    ['label' => 'PostgreSQL', 'host' => 'postgres', 'port' => 5432, 'profile' => 'postgres'],
+    ['label' => 'redis', 'host' => 'redis', 'port' => 6379, 'profile' => 'redis'],
+    ['label' => 'memcached', 'host' => 'memcached', 'port' => 11211, 'profile' => 'memcached'],
+    ['label' => 'Elasticsearch', 'host' => 'elasticsearch', 'port' => 9200, 'profile' => 'elasticsearch'],
     // the cloud emulators: the name on the network is the name of the profile,
     // and a socket to the port of the emulator answers as soon as it listens
-    ['label' => 's3 (RustFS)', 'host' => 's3', 'port' => 9000, 'engine' => null, 'profile' => 's3'],
-    ['label' => 'gcs (fake-gcs-server)', 'host' => 'gcs', 'port' => 4443, 'engine' => null, 'profile' => 'gcs'],
-    ['label' => 'azure (Azurite)', 'host' => 'azure', 'port' => 10000, 'engine' => null, 'profile' => 'azure'],
-    ['label' => 'aws (Floci)', 'host' => 'aws', 'port' => 4566, 'engine' => null, 'profile' => 'aws'],
+    ['label' => 's3 (RustFS)', 'host' => 's3', 'port' => 9000, 'profile' => 's3'],
+    ['label' => 'gcs (fake-gcs-server)', 'host' => 'gcs', 'port' => 4443, 'profile' => 'gcs'],
+    ['label' => 'azure (Azurite)', 'host' => 'azure', 'port' => 10000, 'profile' => 'azure'],
+    ['label' => 'aws (Floci)', 'host' => 'aws', 'port' => 4566, 'profile' => 'aws'],
 ];
-
-$profiles = enabledProfiles($root . '/.env');
-
-// MySQL and MariaDB share the db alias, so a port that answers does not say
-// which engine is behind it. The mariadb service is the only one that answers to
-// its own name, so that name decides which of the two the stack started.
-$sqlEngine = probe('mariadb', 3306)['up'] ? 'mariadb' : (probe('db', 3306)['up'] ? 'mysql' : null);
 
 // The server version of the profile, when one answers. The credentials come
 // from the environment of the app container and are never printed.
@@ -346,9 +384,11 @@ foreach (scandir($projectsDir) ?: [] as $entry) {
             || is_file('/etc/nginx/sites-enabled/' . $entry . '.conf'),
         'driver' => driver($path),
         'php' => php_at($path),
+        'services' => project_services($path),
         'self' => $entry === $self,
     ];
 }
+$profiles = enabledProfiles($root . '/.env', $projectsDir, PHP_VERSION);
 
 // only a project the stack can serve is asked for its front page: one with a
 // vhost of its own, or one the multi-project vhost reaches through public/
@@ -466,10 +506,9 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                 <?php foreach ($services as $service): ?>
                     <?php
                     $state = probe($service['host'], $service['port']);
-                    // the two SQL engines share the db alias: only the one the
-                    // stack started is running, whatever the port says
-                    $up = $service['engine'] === null ? $state['up'] : $sqlEngine === $service['engine'];
-                    // the checkout says whether it should be running at all
+                    $up = $state['up'];
+                    // the checkout and the project declarations say whether it
+                    // should be running at all
                     $expected = $profiles === null || in_array($service['profile'], $profiles, true);
                     ?>
                     <tr>
@@ -487,7 +526,7 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                     </tr>
                 <?php endforeach; ?>
             </table>
-            <p class="note">A service of a profile in <code>PROFILES</code> that does not answer reads <span class="down">no answer</span>; a service whose profile is off reads <span class="muted">not running</span>. MySQL and MariaDB share the <code>db</code> alias, so the one that answers to its own name is the one running.</p>
+            <p class="note">A service of an active profile that does not answer reads <span class="down">no answer</span>; a service whose profile is off reads <span class="muted">not running</span>. A project adds its services in <code>.laserstack</code> (<code>SERVICES=redis,mysql</code>), and <code>laser up</code> starts them. MySQL and MariaDB can run together: <code>db</code> names the default engine, the other answers to <code>mysql</code> or <code>mariadb</code>.</p>
         </section>
 
         <section class="card">
@@ -502,7 +541,7 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                 <p class="note"><?= e($serverError ?? 'laser up -d, and check the log of the container') ?></p>
             <?php else: ?>
                 <p class="muted">No SQL engine is running: neither <code>mysql</code> nor <code>mariadb</code> is in <code>PROFILES</code>.</p>
-                <p class="note">That is expected with the profile this stack has. Add <code>mysql</code> or <code>mariadb</code> to <code>PROFILES</code> in <code>.env</code>, then <code>laser up -d</code>.</p>
+                <p class="note">That is expected with the profile this stack has. Add <code>mysql</code> or <code>mariadb</code> to <code>PROFILES</code> in <code>.env</code> or <code>SERVICES</code> in the project <code>.laserstack</code>, then <code>laser up -d</code>.</p>
             <?php endif; ?>
         </section>
 
@@ -562,6 +601,7 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                         <?php if ($project['driver'] !== null): ?><span class="pill on" title="laser scan writes the vhost of this project with the <?= e($project['driver']) ?> driver"><?= e($project['driver']) ?></span><?php endif; ?>
                         <?php // a project that asks for another PHP version than the container of the stack: the vhost of its own sends its .php requests to the worker of that version ?>
                         <?php if ($project['php'] !== null && $project['php'] !== $phpVersion): ?><span class="pill on" title=".laserstack asks for PHP <?= e($project['php']) ?>: the .php requests of this project are served by the worker container of that version">php <?= e($project['php']) ?></span><?php endif; ?>
+                        <?php foreach ($project['services'] as $serviceName): ?><span class="pill on" title=".laserstack asks for the <?= e($serviceName) ?> service"><?= e($serviceName) ?></span><?php endforeach; ?>
                         <?php $code = $statuses[$project['name']] ?? null; ?>
                         <?php if (in_array($project['name'], $probed, true)): ?>
                             <?php if ($code === null): ?><span class="pill dim" title="the front page answered nothing within a second">no answer</span><?php elseif ($code < 400): ?><span class="pill on" title="the front page answers <?= $code ?>"><?= $code ?></span><?php else: ?><span class="pill bad" title="the front page answers <?= $code ?>"><?= $code ?></span><?php endif; ?>
@@ -573,7 +613,7 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                     </li>
                 <?php endforeach; ?>
             </ul>
-            <p class="note"><code><?= e($projectsDir) ?></code>, <code>PROJECTS_DIRECTORY</code> in <code>.env</code>. A Laravel or Symfony project needs no vhost of its own: add a directory with a <code>public/index.php</code> and it answers on its own name. The scan at every nginx start, and <code>laser scan</code> while the stack is up, writes a vhost of its own for a project that needs one — it ships a <code>laserstack-nginx.conf</code>, it is WordPress, it is Laravel Rust, or it asks for another PHP version in <code>.laserstack</code>. The first pill is the driver the scan finds: <code>laravel</code> carries an <code>artisan</code>, <code>symfony</code> a <code>symfony.lock</code>, <code>wordpress</code> a <code>wp-config.php</code>, <code>laravel-rust</code> a <code>Cargo.toml</code> that depends on it, <code>laravel-go</code> a <code>go.mod</code> that requires it, <code>generic</code> a <code>laserstack-nginx.conf</code>, and a project of no driver is served by the multi-project vhost. The code is the answer of the front page, one HEAD request through the vhost of that name: green from 200 to 399, red from 400 up, grey when nothing answered within a second. <code>own vhost</code> means laserstack serves the project through an nginx vhost of its own instead of the multi-project one; <code>no public/</code> means no driver claims it and the multi-project vhost cannot reach it.</p>
+            <p class="note"><code><?= e($projectsDir) ?></code>, <code>PROJECTS_DIRECTORY</code> in <code>.env</code>. A Laravel or Symfony project needs no vhost of its own: add a directory with a <code>public/index.php</code> and it answers on its own name. A <code>.laserstack</code> file adds <code>PHP_VERSION</code> and <code>SERVICES</code> (<code>redis,mysql</code>) to the active profiles, which <code>laser up</code> starts. The scan at every nginx start, and <code>laser scan</code> while the stack is up, writes a vhost of its own for a project that needs one — it ships a <code>laserstack-nginx.conf</code>, it is WordPress, it is Laravel Rust, or it asks for another PHP version in <code>.laserstack</code>. The first pill is the driver the scan finds: <code>laravel</code> carries an <code>artisan</code>, <code>symfony</code> a <code>symfony.lock</code>, <code>wordpress</code> a <code>wp-config.php</code>, <code>laravel-rust</code> a <code>Cargo.toml</code> that depends on it, <code>laravel-go</code> a <code>go.mod</code> that requires it, <code>generic</code> a <code>laserstack-nginx.conf</code>, and a project of no driver is served by the multi-project vhost. The code is the answer of the front page, one HEAD request through the vhost of that name: green from 200 to 399, red from 400 up, grey when nothing answered within a second. <code>own vhost</code> means laserstack serves the project through an nginx vhost of its own instead of the multi-project one; <code>no public/</code> means no driver claims it and the multi-project vhost cannot reach it.</p>
         </section>
 
         <section class="card wide">

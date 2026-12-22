@@ -43,10 +43,11 @@ not own its volumes, so something has to chown them before it starts. The `app` 
 pulls the public image `laserstack/app:<PHP_VERSION>`; that image comes from the
 [laserstack_app](https://github.com/sdbruder/laserstack_app) repository, which
 builds every PHP series from its own Dockerfiles. Inside the container
-supervisord runs nginx, which serves the projects, and php-fpm. The mariadb
-service carries the network alias `db`, so the projects that point at `db` work
-with the mysql profile and with the mariadb profile; port 3306 is what keeps the
-two profiles apart.
+supervisord runs nginx, which serves the projects, and php-fpm. The mysql
+service answers to `mysql` (its service name is `db`) and the mariadb service
+to `mariadb`. Laser generates a small compose override at run time that gives
+the alias `db` to the default database engine only, and gives the other engine
+port 3307, so both can run at the same time.
 
 Every version of every image has its own config directory, and
 `docker-compose.yml` builds the image tag and the mount path from the same
@@ -59,9 +60,11 @@ directory names of the images: `config/php<VV>` and `config/supervisord.<VV>`.
 - it copies `env.example` to `.env` when there is no `.env`, and sources it;
 - it exports `PHPV` and `PHPALPINE` from `PHP_VERSION`, because the image names
   the php config directory `php8` for 8.0 and `php7` for 7.4;
-- it turns `PROFILES` into `dc_params` (`--profile` per entry) and hands it to
-  `dc()`, the single place that calls `docker-compose`, so every subcommand sees
-  the profiles of `.env`;
+- it merges the `PROFILES` of `.env` with the `PHP_VERSION` and `SERVICES`
+  every project declares in `.laserstack` (`refresh_profiles`), exports the
+  result as `PROFILES` for the containers, and turns it into `dc_params`
+  (`--profile` per entry) for `dc()`, the single place that calls
+  `docker-compose`, so every subcommand sees the active profiles;
 - it dispatches its own subcommands, derives the project of the
   `artisan`/`php`/`shell`/`appexec` family from the current directory, and passes
   every other subcommand to `docker-compose` as it is.
@@ -384,10 +387,14 @@ ships, the database half does not.
 
 ### Several PHP versions and database servers at the same time
 
-**Shipped: as many PHP versions at the same time as the projects need.** A
-project states its version in a `.laserstack` file in its root
-(`PHP_VERSION=8.5`); `laser use php 8.5` writes that file, adds the profile
-`php85` to `PROFILES`, and runs `laser up -d` plus `laser scan`. One worker
+**Shipped: as many PHP versions and services at the same time as the projects
+need.** A project states its PHP version and the services it needs in a
+`.laserstack` file in its root (`PHP_VERSION=8.6` and `SERVICES=redis,mysql`);
+`laser use php 8.6`, `laser use redis` and `laser use redis off` write that
+file and run `laser up -d` plus `laser scan`. `laser up` merges those
+declarations with the `PROFILES` of `.env` (`libs/laserstack.sh`,
+`refresh_profiles` in `laser`), and a database engine that is not the default
+gets its own host port through the generated compose override. One worker
 container per version in use then serves the projects that ask for it: the same
 published image with only php-fpm running, no nginx, no published port. The front
 door does not move — the `app` container keeps port 80/443, TLS, the dashboard,
@@ -415,8 +422,8 @@ Before this work the https one was rendered into `http.d`, where it shadowed the
 per-project vhost of the generic driver on 443. And the front page of the
 dashboard shows the version of every project that asks for one.
 
-**Left: the databases.** The version of a project selects its PHP, not its
-database.
+**Left: the database versions.** A project selects its PHP, its database
+engine and its services, but not the version of an engine.
 
 Laser Stack serves many projects from *one* stack: one `app` container of the
 `PHP_VERSION` of `.env`, one server per engine, one set of credentials. Two

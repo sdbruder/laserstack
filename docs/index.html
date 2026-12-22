@@ -228,7 +228,7 @@
     </article>
 
   </div>
-  <p class="note">Only one of <code>mysql</code> and <code>mariadb</code> runs at a time: both publish 3306, so a project that points at <code>db</code> works with either profile. Each database version keeps its own data volume, so a version change loses nothing.</p>
+  <p class="note">A project adds the services it needs in <code>.laserstack</code> (<code>SERVICES=redis,mysql</code>), and <code>laser up</code> starts them on top of <code>PROFILES</code>. MySQL and MariaDB can run together: <code>db</code> names the default engine, the other publishes 3307 and answers to its own name. Each database version keeps its own data volume, so a version change loses nothing.</p>
 </div></section>
 
 <section id="numbers"><div class="wrap">
@@ -409,7 +409,7 @@
     </details>
     <details>
       <summary>Can two projects use different PHP versions?</summary>
-      <p>Yes. A project states the version in <code>.laserstack</code>, and the stack starts one php-fpm worker for that version next to the <code>app</code> container. 7.4 to 8.6. The database is still one version per engine.</p>
+      <p>Yes. A project states the version and the services it needs in <code>.laserstack</code> (<code>PHP_VERSION=8.6</code>, <code>SERVICES=redis,mysql</code>), and the stack starts one php-fpm worker for that version and the service containers next to the <code>app</code> container. 7.4 to 8.6. The database is still one version per engine.</p>
     </details>
     <details>
       <summary>Do I need a hosts file?</summary>

@@ -32,11 +32,11 @@
 </div></section>
 
 <section><div class="wrap prose">
-  <p><span class="pill now">shipped</span> <strong>One PHP version per project.</strong></p>
-  <p>A project states the version it needs in a <code>.laserstack</code> file in its root — a <code>KEY=VALUE</code> file, read and never sourced, written by <code>laser use php 8.5</code> — and the stack starts one worker container per version in use; a version that nobody needs never starts. The one <code>app</code> container keeps the front door: one nginx, the certificate, the dashboard, ports 80 and 443 by host name. A version is a profile of <code>PROFILES</code> (<code>php85</code>), and a project that declares nothing behaves exactly as it did.</p>
+  <p><span class="pill now">shipped</span> <strong>One PHP version and the services a project needs.</strong></p>
+  <p>A project states the version and the services it needs in a <code>.laserstack</code> file in its root — a <code>KEY=VALUE</code> file, read and never sourced, written by <code>laser use</code> — with <code>PHP_VERSION=8.6</code> and <code>SERVICES=redis,mysql</code>. <code>laser up</code> activates the <code>PROFILES</code> of <code>.env</code> plus the worker and the services of every project; a version or service that nobody needs never starts. The one <code>app</code> container keeps the front door: one nginx, the certificate, the dashboard, ports 80 and 443 by host name. A profile that is not a PHP platform (<code>mysql</code>, <code>redis</code>, …) is activated the same way, and a project that declares nothing behaves exactly as it did.</p>
 
   <p><span class="pill next">planned</span> <strong>Several database servers at the same time.</strong></p>
-  <p>The database is the half that is still missing: each engine runs one version, and that version is a property of the stack, not of a project. The goal is the smallest number of containers that still lets every project have what it needs:</p>
+  <p>MySQL and MariaDB can run together now, and a project chooses its engine in <code>SERVICES</code>, but the version of an engine is still a property of the stack, not of a project. The goal is the smallest number of containers that still lets every project have what it needs:</p>
   <ul>
     <li>one container per database engine and version in parallel — mysql 8.0 next to mysql 9.7 next to postgres 16 — on their own ports;</li>
     <li>the mapping from a project to its database version, read by <code>laser scan</code> and by the CLI, the way <code>.laserstack</code> already selects the PHP container of <code>laser artisan</code>;</li>

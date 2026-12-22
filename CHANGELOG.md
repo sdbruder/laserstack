@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+### Added
+
+- Per-project service declarations in `.laserstack`. A project can state
+  `SERVICES=redis,mysql` next to `PHP_VERSION=8.6`, and `laser up` activates
+  the profile of every worker and service the projects ask for on top of the
+  `PROFILES` of `.env`. A stack with `PHP_VERSION=8.5` and `PROFILES=mariadb`
+  can therefore serve a project that needs PHP 8.6, redis and mysql.
+  `laser use <service>` and `laser use <service> off` write the line, and
+  `laser list` and the dashboard show the services of each project.
+- MySQL and MariaDB can run at the same time. The default engine keeps the
+  `db` alias and host port 3306; the other engine answers to its own name and
+  publishes 3307. `laser mysql` follows the database engine a project declares
+  in its `.laserstack`, or the default engine of the stack.
+- `laser use` no longer edits `PROFILES` in `.env`: the per-project
+  declarations are resolved at every `laser up`, and `laser use php off` keeps
+  the `SERVICES` line of the project.
+
 ## [0.17.2] 2026-12-19
 
 ### Fixed

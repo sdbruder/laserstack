@@ -74,11 +74,12 @@ Be as small, simple and fast as possible:
   it cannot authenticate an account of mysql `8.4`, `9.7` or `26.10`; use
   `laser mysql` there, the client of the database container.
 
-- The database servers are still one version per engine: the version of a
-  project selects its PHP, not its database. `PROFILES=mysql` with
-  `MYSQL_VERSION=9.7` is one mysql for every project, and two projects that need
-  different database versions cannot run at the same time. That half of the
-  roadmap item is not implemented, see [CONTRIBUTING.md](CONTRIBUTING.md).
+- The database servers are still one version per engine: a project selects its
+  PHP, its database engine and its services, not the version of its database.
+  `PROFILES=mysql` with `MYSQL_VERSION=9.7` is one mysql for every project, and
+  two projects that need different database versions cannot run at the same
+  time. That part of the roadmap item is not implemented, see
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Versions
 
@@ -383,8 +384,10 @@ run. The available profiles, each with the image `docker-compose.yml` pulls:
 The container of the mysql profile answers to `mysql` and to `db`, the container
 of the mariadb profile to `mariadb` and to `db` as well. A project can name the
 engine it needs (`DB_HOST=mysql`, `DB_HOST=mariadb`) or use `db` and work with
-both profiles without a change. Do not activate the mysql and the mariadb
-profile at the same time, both use port 3306.
+both profiles without a change. MySQL and MariaDB can run at the same time: the
+default engine (the first of the two in `PROFILES` of `.env`, otherwise the
+first one a project asks for) keeps port 3306 and the `db` alias, and the other
+publishes 3307 and answers to its own name only.
 
 ### The cloud emulators
 
@@ -426,22 +429,33 @@ file, its image takes the settings as command flags. The app images carry the
 `memcached` and `redis` extensions, so either profile is a cache store for the
 projects, not only a server next to them.
 
-### Several PHP versions at the same time
+### Several PHP versions and services at the same time
 
 Every project of the stack is served by the `app` container, which runs the
-`PHP_VERSION` of `.env`. A project that needs another version states it in a
+`PHP_VERSION` of `.env`. A project that needs another PHP version, or services
+of the stack that the rest of the stack does not need, states them in a
 `.laserstack` file in its root:
 
 ```
-PHP_VERSION=8.5
+PHP_VERSION=8.6
+SERVICES=redis,mysql
 ```
 
-`laser use php 8.5`, run inside that project, writes the file, adds the profile
-`php85` to `PROFILES` in `.env` and runs `laser up -d` plus `laser scan`.
-`laser use php off` takes the file away again and the project follows
-`PHP_VERSION` again.
+With `.env` at `PHP_VERSION=8.5` and `PROFILES=mariadb`, `laser up -d` then
+starts the app container, the `php86` worker, redis, mysql and mariadb. The
+`php85` worker, redis and mysql need not be in the `PROFILES` of `.env`: the
+profiles that `laser up` activates are the `PROFILES` of `.env` plus the
+`PHP_VERSION` and `SERVICES` of every project in the projects directory.
 
-The profile starts one worker container for that version: the same image with
+`laser use php 8.6`, `laser use redis` and `laser use redis off`, run inside the
+project, write those lines in `.laserstack` and run `laser up -d` plus
+`laser scan`. `laser use php off` removes `PHP_VERSION` from the file and keeps
+`SERVICES`; the project follows `PHP_VERSION` again. A project can name the
+database engine it needs in `SERVICES` (`mysql` or `mariadb`) and set
+`DB_HOST=mysql` or `DB_HOST=mariadb` in its `.env`; the `db` alias keeps naming
+the default engine of the stack.
+
+A worker profile starts one container for that version: the same image with
 only php-fpm running, no nginx, no published port. `laser scan` renders one
 nginx vhost per project that asks for a version, and the nginx of the app
 container sends the `.php` requests of that project to the worker. Everything
@@ -452,16 +466,17 @@ behaves exactly as before.
 
 `laser php`, `laser artisan`, `laser composer`, `laser test`, `laser tinker`,
 `laser shell` and `laser appexec` run in the container of the project you are
-in; `laser list` prints the PHP version or the Rust or Go backend of every
-project. `laser open` opens the project of the current directory in the browser
-of the machine that runs the stack. `node`, `npm` and `yarn` always run in the
-app container: one node for the whole stack.
+in; `laser list` prints the PHP version, the services and the Rust or Go backend
+of every project. `laser open` opens the project of the current directory in the
+browser of the machine that runs the stack. `node`, `npm` and `yarn` always run
+in the app container: one node for the whole stack. `laser mysql` follows the
+database engine a project declares in `SERVICES`, or the default engine of the
+stack.
 
 Two things to know: extensions, opcache and xdebug are a property of the version
-and not of the project, and an idle worker costs tens of megabytes. A marker
-whose profile is not in `PROFILES` gets nginx's own error, a 502 with
-`host not found in upstream`, and `laser scan` warns and names the profile to
-add.
+and not of the project, and an idle worker costs tens of megabytes. Running
+`laser up` after a change of `.laserstack` is what starts a worker or a service
+that a project newly asks for, and stops one that no project asks for any more.
 
 ### PROFILES Examples
 

@@ -60,14 +60,14 @@
   <p>One shared vhost template serves both drivers, so the stack gained two frameworks without gaining a container or a second nginx.</p>
 
   <h2>The whole stack</h2>
-  <p>One service per container, each behind a compose profile, so <code>PROFILES</code> decides what runs:</p>
+  <p>One service per container, each behind a compose profile, so <code>PROFILES</code> decides what runs. A project adds the PHP version and the services it needs in its <code>.laserstack</code> (<code>PHP_VERSION=8.6</code>, <code>SERVICES=redis,mysql</code>), and <code>laser up</code> activates both on top of <code>PROFILES</code>:</p>
   <div class="table-scroll"><table>
     <thead><tr><th>profile</th><th>container</th><th>purpose</th><th>host port</th></tr></thead>
     <tbody>
       <tr><td><code>app</code> (always)</td><td><code>laserstack/app:&lt;PHP_VERSION&gt;</code></td><td>nginx, php-fpm, your tools (composer, node, npm, yarn, phpunit, xdebug, mysql/psql clients)</td><td>80</td></tr>
       <tr><td><code>php85</code> (one per version in use)</td><td><code>laserstack/app:8.5</code>, php-fpm only</td><td>the PHP version a project asks for in <code>.laserstack</code>; the nginx of the <code>app</code> container sends the <code>.php</code> requests of that project here</td><td>—</td></tr>
-      <tr><td><code>mysql</code></td><td><code>mysql:&lt;MYSQL_VERSION&gt;</code></td><td>database, service name <code>db</code></td><td>3306</td></tr>
-      <tr><td><code>mariadb</code></td><td><code>mariadb:&lt;MARIADB_VERSION&gt;</code></td><td>database, service name <code>mariadb</code> and alias <code>db</code></td><td>3306</td></tr>
+      <tr><td><code>mysql</code></td><td><code>mysql:&lt;MYSQL_VERSION&gt;</code></td><td>database, service name <code>db</code> and alias <code>mysql</code></td><td>3306, or 3307 when mariadb is the default</td></tr>
+      <tr><td><code>mariadb</code></td><td><code>mariadb:&lt;MARIADB_VERSION&gt;</code></td><td>database, service name <code>mariadb</code>, and the alias <code>db</code> when it is the default</td><td>3306, or 3307 when mysql is the default</td></tr>
       <tr><td><code>postgres</code></td><td><code>postgres:&lt;POSTGRES_VERSION&gt;-alpine</code></td><td>database, service name <code>postgres</code></td><td>5432</td></tr>
       <tr><td><code>redis</code></td><td><code>redis:&lt;REDIS_VERSION&gt;-alpine</code></td><td>cache, queue, sessions</td><td>6379</td></tr>
       <tr><td><code>memcached</code></td><td><code>memcached:&lt;MEMCACHED_VERSION&gt;-alpine</code></td><td>cache, sessions</td><td>11211</td></tr>
@@ -78,7 +78,7 @@
       <tr><td><code>aws</code></td><td><code>floci/floci:&lt;FLOCI_VERSION&gt;</code></td><td>the AWS API: queues, tables, functions, an S3</td><td>4566</td></tr>
     </tbody>
   </table></div>
-  <p>Only the profile of the mysql container answers on 3306 at a time: projects that point at <code>db</code> work with the <code>mysql</code> profile and with the <code>mariadb</code> profile, which is why the mariadb service carries that alias.</p>
+  <p>MySQL and MariaDB can run together. The default engine (the first of the two in <code>PROFILES</code> of <code>.env</code>, otherwise the first one a project asks for) keeps port 3306 and the <code>db</code> alias; the other publishes 3307 and answers to its own name (<code>mysql</code> or <code>mariadb</code>), to which a project points with <code>DB_HOST</code>.</p>
 
   <h2>Always up to date</h2>
   <p>The app images are built in the open and rebuilt every night by a scheduled workflow in <a href="https://github.com/sdbruder/laserstack_app">laserstack_app</a> (scheduled for 22:23 UTC, plus a manual run; GitHub queues scheduled runs, so it can start later). For every PHP series that workflow builds, it installs the series from the Alpine release of that image and reads back the version it got, so <code>laserstack/app:8.4</code> always carries the newest PHP 8.4 patch available. Each build publishes two tags: the series (<code>8.4</code>) and the exact version (<code>8.4.28</code>), for amd64 and arm64, with <code>latest</code> on the newest released series. You can watch it in the registry: while the 8.6 line tracked a release candidate, its tags were rebuilt on consecutive days.</p>

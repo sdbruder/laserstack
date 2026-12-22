@@ -46,7 +46,7 @@ function phpversion::config() {
   case ",${PROFILES:-}," in
   *",$(phpservice_name "$version"),"*) ;;
   *)
-    echoerr "SCAN: $project asks for PHP $version: add $(phpservice_name "$version") to PROFILES in .env, or its requests fail with an unknown upstream"
+    echoerr "SCAN: $project asks for PHP $version, but $(phpservice_name "$version") is not active: run laser up so the stack starts it from .laserstack"
     ;;
   esac
 

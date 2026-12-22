@@ -46,16 +46,108 @@ function nih() {
 }
 
 function build_dc_params() {
-  # The profiles decide which services exist: a database profile, and one
-  # profile per PHP version that a project asks for besides the one of .env.
-  # HTTPS=on publishes 443 and mounts the certificate that laser tls writes.
+  # The active profiles decide which services exist: the PROFILES of .env plus
+  # the PHP worker and the services every project declares in its .laserstack
+  # (see refresh_profiles). A database engine that is not the default gets the
+  # db alias from the generated override, because both MySQL and MariaDB can
+  # run at the same time now. HTTPS=on publishes 443 and mounts the certificate
+  # that laser tls writes.
   dc_params="-f docker-compose.yml"
-  if [ -n "${PROFILES:-}" ]; then
-    dc_params="$dc_params --profile ${PROFILES//,/ --profile }"
+  if [ -n "${ACTIVE_PROFILES:-}" ]; then
+    dc_params="$dc_params --profile ${ACTIVE_PROFILES//,/ --profile }"
   fi
   if [ "${HTTPS:-on}" == "on" ]; then
     dc_params="$dc_params -f docker-compose.https.yml"
   fi
+  if [ -n "${DB_ALIAS_FILE:-}" ] && [ -f "$DB_ALIAS_FILE" ]; then
+    dc_params="$dc_params -f $DB_ALIAS_FILE"
+  fi
+}
+
+# Adds one profile to ACTIVE_PROFILES when it is not there yet.
+function add_profile() {
+  local name="${1:-}"
+  [ -n "$name" ] || return 0
+  case ",$ACTIVE_PROFILES," in
+  *",$name,"*) ;;
+  *) ACTIVE_PROFILES="${ACTIVE_PROFILES:+$ACTIVE_PROFILES,}$name" ;;
+  esac
+}
+
+# The override that gives the default database engine the db alias. The base
+# compose file keeps db off both engines so MySQL and MariaDB can run next to
+# each other; the default engine keeps the name db, the other answers to mysql
+# or mariadb only.
+function db_alias_override() {
+  local primary="${1:-}" service
+  if [ -n "${DB_ALIAS_FILE:-}" ]; then
+    rm -f "$DB_ALIAS_FILE"
+    DB_ALIAS_FILE=""
+  fi
+  [ -n "$primary" ] || return 0
+  case "$primary" in
+  mysql) service=db ;;
+  mariadb) service=mariadb ;;
+  *) return 0 ;;
+  esac
+  DB_ALIAS_FILE=$(mktemp "${TMPDIR:-/tmp}/laserstack-db-alias.XXXXXX.yml") || {
+    DB_ALIAS_FILE=""
+    return 0
+  }
+  cat >"$DB_ALIAS_FILE" <<YAML
+services:
+  $service:
+    networks:
+      laser:
+        aliases:
+          - db
+YAML
+}
+
+# Recomputes the active profiles from .env PROFILES plus the PHP version and
+# SERVICES of every project in .laserstack. Exports the list as PROFILES for the
+# containers, assigns the host ports of MySQL and MariaDB and writes the db
+# alias override.
+function refresh_profiles() {
+  local profile primary=""
+  ACTIVE_PROFILES=""
+  for profile in ${STACK_PROFILES//,/ }; do
+    add_profile "$profile"
+  done
+  while IFS= read -r profile; do
+    add_profile "$profile"
+  done < <(laserstack::profiles "$projects_dir" "$PHP_VERSION")
+  export PROFILES="$ACTIVE_PROFILES"
+
+  # the default database engine: the first one in .env, then the first one a
+  # project asks for. It keeps port 3306 and the db alias.
+  for profile in ${STACK_PROFILES//,/ }; do
+    case "$profile" in
+    mysql | mariadb)
+      primary="$profile"
+      break
+      ;;
+    esac
+  done
+  if [ -z "$primary" ]; then
+    for profile in ${ACTIVE_PROFILES//,/ }; do
+      case "$profile" in
+      mysql | mariadb)
+        primary="$profile"
+        break
+        ;;
+      esac
+    done
+  fi
+  DB_PRIMARY="$primary"
+  export MYSQL_HOST_PORT=3306 MARIADB_HOST_PORT=3306
+  if [ "$primary" == "mysql" ]; then
+    case ",$ACTIVE_PROFILES," in *",mariadb,"*) export MARIADB_HOST_PORT=3307 ;; esac
+  elif [ "$primary" == "mariadb" ]; then
+    case ",$ACTIVE_PROFILES," in *",mysql,"*) export MYSQL_HOST_PORT=3307 ;; esac
+  fi
+  db_alias_override "$primary"
+  build_dc_params
 }
 
 function dc() {
@@ -172,7 +264,7 @@ function lasercommands() {
   echo "  yarn               Execute yarn"
   echo "  stats              top-like docker stats"
   echo "  versions           Print the versions of the tools baked into the app image"
-  echo "  use                Set the PHP version of this project: use php 8.5, use php off"
+  echo "  use                Set the PHP version or services of this project: use php 8.5, use redis, use redis off"
   echo "  update             Update the checkout and the images, restart what changed"
   echo "  tls [--global|--local]  Certificate for HTTPS: the published one, or the CA of this machine"
   echo "  trust [--remove]   Add the CA of this machine to the trust store, or remove it"
@@ -205,13 +297,15 @@ function list() {
   # one line per servable project: its URL and what serves it. A Laravel Rust
   # project answers through the server it runs itself, on the port the marker
   # of the project states, see libs/laravelrustDriver.sh.
-  local project version port
+  local project version port services
   cd "$projects_dir" || return 1
   for project in *; do
     [ -d "$project" ] || continue
     if [ -n "$(ls "$project/public"/*.php 2>/dev/null)" ]; then
-      version=$(awk -F= '/^PHP_VERSION=/{print $2}' "$project/.laserstack" 2>/dev/null || true)
-      printf 'http://%s.%s  php %s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}"
+      version=$(laserstack::get "$project" PHP_VERSION)
+      services=$(laserstack::services "$project" | tr '\n' ',' | sed 's/,$//')
+      printf 'http://%s.%s  php %s%s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}" \
+        "${services:+  services $services}"
     elif [ "$(laravelrust::identify "$project")" == "ok" ]; then
       port=$(laravelrust::port "$project")
       printf 'http://%s.%s  laravel-rust, server on :%s\n' "$project" "$SUFFIX" "$port"
@@ -224,49 +318,80 @@ function list() {
 
 function use() {
   # laser use php 8.5: the project of the current directory states its version
-  # in .laserstack and the profile of that version joins PROFILES, so the stack
-  # starts the container that serves it. The file is read, never sourced.
-  local engine="${1:-}" version="${2:-}" project marker service profiles
+  # in .laserstack. laser use redis and laser use redis off state the services
+  # it needs. The file is read, never sourced, and refresh_profiles turns the
+  # declarations of every project into active compose profiles.
+  local engine="${1:-}" version="${2:-}" project services name action starts=1
   project=$(whichproject)
   if [ -z "$project" ]; then
     error_message "USE: run this inside a project of $projects_dir"
     return 1
   fi
-  if [ "$engine" != "php" ]; then
-    error_message "USE: php is the only version that is selectable per project yet"
+  if [ -z "$engine" ]; then
+    error_message "USE: give a service (redis, mysql, postgres, ...) or: use php 8.5"
     return 1
   fi
-  marker="$projects_dir/$project/.laserstack"
-  if [ -z "$version" ] || [ "$version" == "off" ] || [ "$version" == "default" ]; then
-    rm -f "$marker"
-    echo "USE: $project follows the PHP version of the stack again ($PHP_VERSION)"
-    # the vhost of that marker goes with it: without the scan the project keeps
-    # answering from the worker for as long as its profile runs
-    scan
-    echo "USE: the profile of another version stays in PROFILES until you remove it"
-    return 0
-  fi
-  if [ ! -d "config/php$(phpseries_dir "$version")" ]; then
-    error_message "USE: config/php$(phpseries_dir "$version") does not exist, there is no PHP $version in this stack"
-    return 1
-  fi
-  service=$(phpservice_name "$version")
-  printf 'PHP_VERSION=%s\n' "$version" >"$marker"
-  echo "USE: $project asks for PHP $version, .laserstack written"
-  if [[ ",${PROFILES:-}," != *",$service,"* ]]; then
-    profiles="${PROFILES:+$PROFILES,}$service"
-    if grep -q '^PROFILES=' .env; then
-      printf '%s\n' "$(sed "s/^PROFILES=.*/PROFILES=$profiles/" .env)" >.env
+  if [ "$engine" == "php" ]; then
+    if [ -z "$version" ] || [ "$version" == "off" ] || [ "$version" == "default" ]; then
+      laserstack::set "$projects_dir/$project" PHP_VERSION ""
+      echo "USE: $project follows the PHP version of the stack again ($PHP_VERSION)"
+      starts=0
     else
-      echo "PROFILES=$profiles" >>.env
+      if [ ! -d "config/php$(phpseries_dir "$version")" ]; then
+        error_message "USE: config/php$(phpseries_dir "$version") does not exist, there is no PHP $version in this stack"
+        return 1
+      fi
+      laserstack::set "$projects_dir/$project" PHP_VERSION "$version"
+      echo "USE: $project asks for PHP $version, .laserstack written"
     fi
-    PROFILES="$profiles"
-    build_dc_params
-    echo "USE: $service added to PROFILES in .env"
+  else
+    case "$version" in
+    "" | on | add) action=add ;;
+    off | remove | del)
+      action=remove
+      starts=0
+      ;;
+    *)
+      error_message "USE: use $engine, or $engine off"
+      return 1
+      ;;
+    esac
+    services=$(laserstack::services "$projects_dir/$project" | tr '\n' ',' | sed 's/,$//')
+    for name in ${engine//,/ }; do
+      name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+      [ -n "$name" ] || continue
+      if ! laserstack::known_service "$name"; then
+        error_message "USE: $name is not a service of the stack"
+        return 1
+      fi
+      if [ "$action" == "add" ]; then
+        case ",$services," in
+        *",$name,"*) ;;
+        *) services="${services:+$services,}$name" ;;
+        esac
+      else
+        services=",$services,"
+        services="${services//,$name,/,}"
+        services="${services#,}"
+        services="${services%,}"
+      fi
+    done
+    if [ -n "$services" ]; then
+      laserstack::set "$projects_dir/$project" SERVICES "$services"
+      echo "USE: $project needs $services, .laserstack written"
+    else
+      laserstack::set "$projects_dir/$project" SERVICES ""
+      echo "USE: $project asks for no service in .laserstack"
+    fi
   fi
-  LASER_UP_NO_DASHBOARD=1 up
-  scan
-  echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $service"
+  refresh_profiles
+  if [ "$starts" == "1" ] || [ -n "$(stackisup)" ]; then
+    LASER_UP_NO_DASHBOARD=1 up
+    scan
+  fi
+  if [ "$engine" == "php" ] && [ "$starts" == "1" ]; then
+    echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpservice "$project")"
+  fi
 }
 
 # Opens a URL in the browser of the machine that runs the stack. The browser
@@ -351,9 +476,26 @@ function composer() {
 }
 
 function dbhost() {
-  # Host name of the database container. The service of the mysql profile is
-  # "db", the service of the mariadb profile is "mariadb".
-  if [[ ",${PROFILES:-}," == *",mariadb,"* ]]; then
+  # Service of the database container: the engine the project declares in its
+  # .laserstack when it asks for one, otherwise the default engine of the stack.
+  # The service of the mysql profile is "db", the service of the mariadb
+  # profile is "mariadb".
+  local project="${1:-}" declared
+  if [ -n "$project" ]; then
+    while IFS= read -r declared; do
+      case "$declared" in
+      mysql)
+        echo db
+        return 0
+        ;;
+      mariadb)
+        echo mariadb
+        return 0
+        ;;
+      esac
+    done < <(laserstack::services "$projects_dir/$project")
+  fi
+  if [ "${DB_PRIMARY:-}" == "mariadb" ]; then
     echo mariadb
   else
     echo db
@@ -364,8 +506,8 @@ function phpservice() {
   # Service that serves a project: the app container, unless the project states
   # a version of its own in .laserstack. That file is read, never sourced: a
   # project file must not be able to run code during a scan.
-  local project=$1 marker="$projects_dir/$1/.laserstack" version
-  version=$(awk -F= '/^PHP_VERSION=/{print $2}' "$marker" 2>/dev/null || true)
+  local project=$1 version
+  version=$(laserstack::get "$projects_dir/$project" PHP_VERSION)
   if [ -n "$version" ] && [ "$version" != "$PHP_VERSION" ]; then
     phpservice_name "$version"
   else
@@ -374,9 +516,10 @@ function phpservice() {
 }
 
 function mysql() {
-  local host pass dbname client=mysql
+  local project="${1:-}" host pass dbname client=mysql
+  shift || true
   local args=()
-  host=$(dbhost)
+  host=$(dbhost "$project")
   if [ "$host" == "mariadb" ]; then
     pass="${MARIADB_ROOT_PASSWORD:-root}"
     dbname="${MARIADB_DATABASE:-}"
@@ -907,6 +1050,8 @@ dockerproject=$(basename "$laser_dir")
 # the name of a version in the config directory, in the image and as a service
 # shellcheck source=/dev/null
 source ./libs/phpseries.sh
+# shellcheck source=/dev/null
+source ./libs/laserstack.sh
 # the drivers of the projects that run a server of their own, for `laser list`
 # shellcheck source=/dev/null
 source ./libs/laravelrustDriver.sh
@@ -937,8 +1082,10 @@ projects_dir=$(
   cd "$PROJECTS_DIRECTORY"
   pwd
 )
-
-build_dc_params
+STACK_PROFILES="${PROFILES:-}"
+# the generated db alias override is temporary and goes away with this run
+trap 'rm -f "${DB_ALIAS_FILE:-}"' EXIT
+refresh_profiles
 
 WSL=
 # shellcheck disable=SC2143
@@ -987,7 +1134,7 @@ down)
   done
   ;;
 mysql)
-  mysql "$@"
+  mysql "$(whichproject)" "$@"
   ;;
 psql)
   psql "$@"

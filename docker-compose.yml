@@ -5,8 +5,9 @@ x-php-environment: &php-environment
   LASER: 1
   SUFFIX: "${SUFFIX}"
   # The scan of the app container runs the same drivers as `laser scan`, which
-  # read the version of the stack, the worker profiles it can see and whether
-  # HTTPS renders a second vhost.
+  # read the version of the stack, the active profiles and whether HTTPS renders
+  # a second vhost. laser exports PROFILES with the project declarations of
+  # every .laserstack already merged into it.
   PHP_VERSION: "${PHP_VERSION}"
   PROFILES: "${PROFILES:-}"
   HTTPS: "${HTTPS:-on}"
@@ -191,8 +192,12 @@ services:
     image: "mysql:${MYSQL_VERSION:-8.4}"
     # the authentication plugin of the server version is in the mounted config
     # directory, see config/mysql/<version>/docker.cnf
+    # The default database engine keeps 3306; when both mysql and mariadb run
+    # (a project asks for one while .env chooses the other), laser gives the
+    # second engine 3307. The db alias comes from the override laser generates
+    # for the default engine, so the two engines never share that name.
     ports:
-      - "3306:3306"
+      - "${MYSQL_HOST_PORT:-3306}:3306"
     volumes:
       - ./config/mysql/${MYSQL_VERSION:-8.4}:/etc/mysql/conf.d:cached
       - dbdata:/var/lib/mysql:delegated
@@ -204,19 +209,18 @@ services:
       MYSQL_PASSWORD: "${DB_PASSWORD}"
     networks:
       laser:
-        # A project reaches this server by the name of its engine, and by the
-        # name every project of the stack uses whatever its database is: the
-        # mariadb profile carries the same db alias, so DB_HOST=db works with
-        # either profile and only one of them runs at a time.
+        # A project reaches this server by the name of its engine. The db alias
+        # belongs to the default engine only and laser adds it in a generated
+        # override, so mysql and mariadb can run together and DB_HOST=db still
+        # names exactly one of them.
         aliases:
           - mysql
-          - db
     profiles:
       - mysql
   mariadb:
     image: "mariadb:${MARIADB_VERSION:-10.11}"
     ports:
-      - "3306:3306"
+      - "${MARIADB_HOST_PORT:-3306}:3306"
     volumes:
       - ./config/mariadb/${MARIADB_VERSION:-10.11}/laserstack.cnf:/etc/mysql/conf.d/laserstack.cnf:cached
       - mariadata:/var/lib/mysql:delegated
@@ -228,12 +232,10 @@ services:
       MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD}"
     networks:
       laser:
-        # The same db alias as the mysql profile, so a project that uses db as
-        # its database host works with either profile, plus the name of the
-        # engine from the service itself. Do not activate both database profiles
-        # at the same time, both use port 3306.
+        # The engine name is the service name already; the db alias belongs to
+        # the default engine and laser adds it in a generated override.
         aliases:
-          - db
+          - mariadb
     profiles:
       - mariadb
   postgres:
