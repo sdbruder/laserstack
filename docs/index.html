@@ -103,7 +103,7 @@
         <div class="row"><span class="mock-k">PROFILES=</span><span class="url end">mysql,redis</span></div>
       </div>
       <h3>Versions are variables</h3>
-      <p><code>PHP_VERSION</code>, <code>MYSQL_VERSION</code>, <code>MARIADB_VERSION</code>, <code>POSTGRES_VERSION</code>, <code>REDIS_VERSION</code> and the rest select the image tag and the matching config directory. Two checkouts can run different versions from the same repository.</p>
+      <p><code>PHP_VERSION</code>, <code>MYSQL_VERSION</code>, <code>MARIADB_VERSION</code>, <code>POSTGRES_VERSION</code>, <code>REDIS_VERSION</code>, <code>VALKEY_VERSION</code> and the rest select the image tag and the matching config directory. Two checkouts can run different versions from the same repository.</p>
     </article>
 
     <article class="feature">
@@ -175,10 +175,19 @@
     </article>
 
     <article class="svc">
+      <div class="svc-top"><span class="badge">Va</span><span class="port">:6379 · :6380</span></div>
+      <h3>Valkey</h3>
+      <p class="svc-meta">Cache &amp; queue</p>
+      <p>Redis-compatible cache, queue and sessions; the <code>redis</code> PHP client ships in the app images from 7.4 to 8.6.</p>
+      <div class="pills"><span>9.2</span></div>
+      <p class="profile">PROFILES=valkey</p>
+    </article>
+
+    <article class="svc">
       <div class="svc-top"><span class="badge">Me</span><span class="port">:11211</span></div>
       <h3>Memcached</h3>
       <p class="svc-meta">Cache</p>
-      <p>Cache and sessions; the PHP client ships in the app images from 7.4 to 8.5.</p>
+      <p>Cache and sessions; the PHP client ships in the app images from 7.4 to 8.6.</p>
       <div class="pills"><span>1.6</span></div>
       <p class="profile">PROFILES=memcached</p>
     </article>

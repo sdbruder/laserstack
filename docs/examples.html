@@ -118,6 +118,16 @@ CACHE_STORE=redis</code></pre>
 laser appexec php -r '$r=new Redis();$r->connect("redis",6379);echo $r->ping(),PHP_EOL;'
 <span class="out">+PONG</span></code></pre>
   <p>To give redis to one project only, leave it out of <code>PROFILES</code> and put <code>SERVICES=redis</code> in that project's <code>.laserstack</code> (<code>laser use redis</code> writes it). <code>laser up -d</code> starts redis while a project asks for it and stops it when <code>laser use redis off</code> removes the line.</p>
+  <p>To use <strong>Valkey</strong> instead, set <code>PROFILES=mysql,valkey</code> and <code>VALKEY_VERSION=9.2</code> in the stack, and keep the project settings with <code>REDIS_HOST=valkey</code>, <code>REDIS_PORT=6379</code>, <code>REDIS_CLIENT=phpredis</code> and <code>CACHE_STORE=redis</code>: the <code>redis</code> PHP extension speaks the same protocol. From the host, connect to 6379 when Valkey runs alone, or 6380 when the redis profile is active as well. <code>SERVICES=valkey</code> (or <code>laser use valkey</code>) gives Valkey to one project only.</p>
+  <pre><code><span class="out"># .env of the stack</span>
+PROFILES=mysql,valkey
+VALKEY_VERSION=9.2
+
+<span class="out"># .env of the project</span>
+REDIS_HOST=valkey
+REDIS_PORT=6379
+REDIS_CLIENT=phpredis
+CACHE_STORE=redis</code></pre>
 
   <h2 id="public-url">7 · Put a project on a public URL for a demo <a class="anchor" href="#public-url" aria-label="Link to this example">#</a></h2>
   <pre><code>cd ~/src/myapp

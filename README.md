@@ -56,8 +56,9 @@ Be as small, simple and fast as possible:
 - A suffix of your own needs `/etc/hosts`. The default `localdev.it` resolves
   every name under it to loopback for anyone, so it needs nothing (see
   [DNS resolution](#dns-resolution)).
-- The app images carry the `memcached` PHP extension from 7.4 to 8.6, so
-  `PROFILES=memcached` is a cache store for a project.
+- The app images carry the `redis` and `memcached` PHP extensions from 7.4 to
+  8.6, so `PROFILES=memcached` is a cache store for a project and the `valkey`
+  profile (Redis-compatible) uses the `Redis` class of phpredis.
 - Four cloud emulators behind four profiles, each one answering the protocol of
   its provider, so a project keeps its SDK and changes one endpoint: `s3`
   (RustFS, the S3 API on 9000 and a console on 9001), `gcs` (fake-gcs-server,
@@ -133,6 +134,7 @@ version variable that selects the image tag and the config directory
 | MariaDB       | `MARIADB_VERSION`       | `mariadb:10.11`        | `11.4`, `11.8`, `12.3`, `13.0`    | `config/mariadb/<version>/laserstack.cnf`          |
 | PostgreSQL    | `POSTGRES_VERSION`      | `postgres:15.1-alpine` | `16`, `17`, `18`                  | `config/postgres/<version>/`                       |
 | redis         | `REDIS_VERSION`         | `redis:8.10-alpine`    | `8.8`, `8.6`, `8.4`, `8.2`, `7.4` | `config/redis/<version>/redis.conf`                |
+| valkey        | `VALKEY_VERSION`        | `valkey:9.2-alpine`    | none                              | `config/valkey/<version>/valkey.conf`              |
 | memcached     | `MEMCACHED_VERSION`     | `memcached:1.6-alpine` | none                              | none, the image has no config file                 |
 | Elasticsearch | `ELASTICSEARCH_VERSION` | `elasticsearch:7.14.2` | `8.19.23`, `9.5.5`                | `config/elasticsearch/<version>/elasticsearch.yml` |
 | S3 (RustFS)   | `RUSTFS_VERSION`        | `rustfs/rustfs:1.0.4`  | none, an emulator follows the API | none, the settings are in `docker-compose.yml`      |
@@ -187,8 +189,9 @@ Edit your .env to your liking. `env.example` uses PHP 8.4 and the `mysql` and
 
 The version of every database server is selectable with the variables
 `MYSQL_VERSION`, `MARIADB_VERSION`, `POSTGRES_VERSION`, `REDIS_VERSION`,
-`MEMCACHED_VERSION` and `ELASTICSEARCH_VERSION`. They are optional: without them
-`docker-compose.yml` uses the defaults of the Versions table above.
+`VALKEY_VERSION`, `MEMCACHED_VERSION` and `ELASTICSEARCH_VERSION`. They are
+optional: without them `docker-compose.yml` uses the defaults of the Versions
+table above.
 
 Define also the usernames and passwords for mysql por postgresql and which
 containers you want to run defining the `PROFILES` variable.
@@ -367,6 +370,9 @@ run. The available profiles, each with the image `docker-compose.yml` pulls:
 - mariadb (`mariadb:${MARIADB_VERSION}`, default `mariadb:10.11`)
 - postgres (`postgres:${POSTGRES_VERSION}-alpine`, default `postgres:15.1-alpine`)
 - redis (`redis:${REDIS_VERSION}-alpine`, default `redis:8.10-alpine`)
+- valkey (`valkey:${VALKEY_VERSION}-alpine`, default `valkey:9.2-alpine`, the
+  Redis-compatible fork; host port 6379, or 6380 when the redis profile is
+  active as well, and always `valkey:6379` inside the network)
 - memcached (`memcached:${MEMCACHED_VERSION}-alpine`, default `memcached:1.6-alpine`)
 - elasticsearch (`elasticsearch:${ELASTICSEARCH_VERSION}`, default `elasticsearch:7.14.2`)
 - s3 (`rustfs/rustfs:${RUSTFS_VERSION}`, default `rustfs/rustfs:1.0.4`, the S3
@@ -423,11 +429,40 @@ The postgres container keeps its data in the `pgdata` volume and reads the
 config directory of its version, `config/postgres/<version>/`. The container of
 the mysql profile reads `config/mysql/<version>/`, the container of the mariadb
 profile reads `config/mariadb/<version>/laserstack.cnf`, redis reads
-`config/redis/<version>/redis.conf` and elasticsearch
+`config/redis/<version>/redis.conf`, valkey reads
+`config/valkey/<version>/valkey.conf` and elasticsearch
 `config/elasticsearch/<version>/elasticsearch.yml`. memcached has no config
 file, its image takes the settings as command flags. The app images carry the
-`memcached` and `redis` extensions, so either profile is a cache store for the
-projects, not only a server next to them.
+`memcached` and `redis` extensions, so the redis, valkey and memcached profiles
+are cache stores for the projects, not only a server next to them.
+
+### Cache alternatives
+
+`PROFILES=redis` and `PROFILES=valkey` are the two Redis-compatible profiles.
+Valkey is a maintained, BSD-3 fork of Redis: a project points its Laravel
+settings at it with `REDIS_HOST=valkey`, `REDIS_PORT=6379`,
+`REDIS_CLIENT=phpredis`, and the app images already carry that PHP extension.
+Redis keeps host port 6379; when both profiles run, valkey publishes 6380.
+`PROFILES=memcached` is the cache-only option: `CACHE_STORE=memcached` and
+`SESSION_DRIVER=memcached` work, but it has no queue, locks, pub/sub, tags,
+persistence or Lua scripts.
+
+Three other Redis-compatible servers are not shipped:
+
+- **Dragonfly** is fast and memory efficient, but its license is
+  source-available from v2.1 (not OSI), and the free production tier of
+  Dragonfly Enterprise is capped at 100 vCPUs. Use `valkey` or `redis` for
+  local development, or point a project at a Dragonfly server with
+  `REDIS_HOST`/`REDIS_PORT` when it needs one;
+- **KeyDB** is a multithreaded Redis fork without active maintenance: its
+  maintainer left Snapchat in January 2025. Use `valkey`;
+- **Garnet** (Microsoft) speaks RESP, but its command compatibility is still
+  partial: verify Lua (`EVAL`), pub/sub and blocking commands before using it
+  with Laravel queues and locks. Use `valkey` or `redis`.
+
+A project that needs a server outside the stack, such as a managed Redis or
+Valkey, sets `REDIS_HOST` and `REDIS_PORT` in its `.env`; no stack change is
+needed because the `redis` PHP extension is already in the image.
 
 ### Several PHP versions and services at the same time
 
@@ -484,6 +519,7 @@ that a project newly asks for, and stops one that no project asks for any more.
 - app and mariadb: `PROFILES=mariadb`
 - app and postgres: `PROFILES=postgres`
 - postgres and redis: `PROFILES=postgres,redis`
+- mysql and valkey: `PROFILES=mysql,valkey`
 - mysql, redis and elastic: `PROFILES=mysql,redis,elasticsearch`
 - mysql and memcached: `PROFILES=mysql,memcached`
 - mysql and PHP 8.5: `PROFILES=mysql,php85`

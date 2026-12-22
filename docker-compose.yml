@@ -273,7 +273,7 @@ services:
     # one setting the stack needs
     command: redis-server /usr/local/etc/redis/redis.conf
     ports:
-      - 6379:6379
+      - "${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - ./config/redis/${REDIS_VERSION:-8.10}:/usr/local/etc/redis:cached
     environment:
@@ -282,6 +282,23 @@ services:
       - laser
     profiles:
       - redis
+  valkey:
+    image: "valkey/valkey:${VALKEY_VERSION:-9.2}-alpine"
+    # valkey is the Redis-compatible fork: same config shape as redis, the
+    # mounted file holds the two settings the stack needs. It answers to
+    # valkey:6379 inside the network; laser assigns host port 6380 when the
+    # redis profile runs as well, so both cache servers can be active at once.
+    command: valkey-server /usr/local/etc/valkey/valkey.conf
+    ports:
+      - "${VALKEY_HOST_PORT:-6379}:6379"
+    volumes:
+      - ./config/valkey/${VALKEY_VERSION:-9.2}:/usr/local/etc/valkey:cached
+    environment:
+      LASER: 1
+    networks:
+      - laser
+    profiles:
+      - valkey
   memcached:
     image: "memcached:${MEMCACHED_VERSION:-1.6}-alpine"
     ports:

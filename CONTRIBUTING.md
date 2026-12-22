@@ -35,7 +35,7 @@ CHANGELOG.md          the release notes, newest first
 
 `docker-compose.yml` holds one `app` service and one service per database
 engine, each behind its compose profile: `db` (mysql), `mariadb`, `postgres`,
-`redis`, `memcached` and `elasticsearch`. Four more services answer the protocol
+`redis`, `valkey`, `memcached` and `elasticsearch`. Four more services answer the protocol
 of a cloud provider, each behind the profile of its name: `s3` (RustFS), `gcs`
 (fake-gcs-server), `azure` (Azurite) and `aws` (Floci). The `s3` profile carries a
 second, one shot service, `s3-permissions`: that image runs as UID 10001 and does
@@ -47,7 +47,10 @@ supervisord runs nginx, which serves the projects, and php-fpm. The mysql
 service answers to `mysql` (its service name is `db`) and the mariadb service
 to `mariadb`. Laser generates a small compose override at run time that gives
 the alias `db` to the default database engine only, and gives the other engine
-port 3307, so both can run at the same time.
+port 3307, so both can run at the same time. The two cache families are
+Redis-compatible (`redis`, `valkey`) and Memcached; Dragonfly, KeyDB and Garnet
+are deliberately not shipped, with the reasons in the README and the site
+documentation.
 
 Every version of every image has its own config directory, and
 `docker-compose.yml` builds the image tag and the mount path from the same
@@ -150,8 +153,8 @@ Two traps this work ran into, both worth a look before a pull request:
 1. create `config/<engine>/<version>/` and copy the config of the previous
    version into it, changing only what the new server needs. The file of each
    engine is `docker.cnf`, `mysql.cnf` and `mysqld.cnf` for mysql,
-   `laserstack.cnf` for mariadb, `postgresql.conf`, `redis.conf` and
-   `elasticsearch.yml`; memcached has no config file, its image takes flags;
+   `laserstack.cnf` for mariadb, `postgresql.conf`, `redis.conf`, `valkey.conf`
+   and `elasticsearch.yml`; memcached has no config file, its image takes flags;
 2. add the version to the list in the `DATABASE VERSIONS` block of `env.example`
    and to the table in the README;
 3. run the smoke test with the override, which starts that server and drops the
@@ -163,10 +166,12 @@ Two traps this work ran into, both worth a look before a pull request:
    SMOKE_POSTGRES_VERSION=18 SMOKE_DB_PROFILES=postgres test/smoke.sh 8.5
    ```
 
-4. redis and memcached are covered by the `cache` stage: it starts the profile
-   and asserts that the extension of the app image writes a value through the
-   server and reads it back, so a version override is enough. elasticsearch has
-   no stage: start the profile and probe it,
+4. redis, valkey and memcached are covered by the `cache` stage: it starts the
+   profile and asserts that the extension of the app image writes a value
+   through the server and reads it back, so a version override is enough.
+   `SMOKE_CACHE_PROFILES=valkey test/smoke.sh 8.4` runs only valkey; the check
+   uses the `Redis` class of phpredis, the same extension redis uses.
+   elasticsearch has no stage: start the profile and probe it,
    `laser appexec curl -sS http://elasticsearch:9200`.
 
 Things the current list taught us, in case the new version behaves the same way:
@@ -236,10 +241,11 @@ The test stops the stack at the end and leaves `.env` as it was. The database
 volumes stay, and the first run pulls the images of the database profiles.
 
 elasticsearch has no stage in the test: start the profile and probe it by hand,
-see [Add a database version](#add-a-database-version). redis and memcached run
-in the `cache` stage, one `laser up` per profile and PHP version, and the check
-is the one a project makes: the `Redis` or `Memcached` class of the image sets a
-value on the server and reads it back.
+see [Add a database version](#add-a-database-version). redis, valkey and
+memcached run in the `cache` stage, one `laser up` per profile and PHP version,
+and the check is the one a project makes: the `Redis` or `Memcached` class of
+the image sets a value on the server and reads it back (valkey uses the `Redis`
+class of phpredis).
 
 The four cloud emulators run in the `cloud` stage: one `laser up` with all four
 profiles, then `test/cloud.php <service>` inside the app container, once per

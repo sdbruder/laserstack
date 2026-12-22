@@ -2,10 +2,10 @@
 
 # The .laserstack file of a project: KEY=VALUE lines, read and never sourced.
 # PHP_VERSION selects the PHP worker of the project. SERVICES lists the stack
-# services the project needs (redis, mysql, mariadb, postgres, memcached,
-# elasticsearch, s3, gcs, azure, aws), comma separated. `laser up` adds the PHP
-# version and the services of every project to the active profiles, on top of
-# the PROFILES of .env.
+# services the project needs (redis, valkey, mysql, mariadb, postgres,
+# memcached, elasticsearch, s3, gcs, azure, aws), comma separated. `laser up`
+# adds the PHP version and the services of every project to the active
+# profiles, on top of the PROFILES of .env.
 
 function laserstack::marker() {
   echo "${1:-.}/.laserstack"
@@ -102,7 +102,7 @@ function laserstack::profiles() {
 # PHP_VERSION are the usual way to ask for one.
 function laserstack::known_service() {
   case "${1:-}" in
-  mysql | mariadb | postgres | redis | memcached | elasticsearch | s3 | gcs | azure | aws)
+  mysql | mariadb | postgres | redis | valkey | memcached | elasticsearch | s3 | gcs | azure | aws)
     return 0
     ;;
   php[0-9][0-9])

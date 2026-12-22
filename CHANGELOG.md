@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+### Added
+
+- The `valkey` profile, a Redis-compatible fork of Redis: image
+  `valkey/valkey:${VALKEY_VERSION:-9.2}-alpine`, its config in
+  `config/valkey/<version>/valkey.conf`, and `VALKEY_VERSION` in `.env`. It
+  answers to `valkey:6379` inside the network, uses the `redis` PHP extension
+  of the app images (`REDIS_HOST=valkey`, `REDIS_PORT=6379`,
+  `REDIS_CLIENT=phpredis`), and publishes host port 6379 when it runs alone or
+  6380 when the `redis` profile is active as well. `laser use valkey` writes it
+  in a project's `.laserstack`, the dashboard probes it, and the smoke test
+  covers it in the `cache` stage.
+- A documentation section on cache alternatives: Valkey and Memcached are in
+  the stack; Dragonfly, KeyDB and Garnet are not shipped, with the reason for
+  each and the suggested alternative.
+
 ## [0.18.0] 2026-12-22
 
 ### Added

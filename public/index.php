@@ -156,7 +156,7 @@ function php_at(string $path): ?string
 
 /**
  * The services a project asks for in the SERVICES line of its `.laserstack`:
- * redis, mysql, mariadb, postgres, memcached, elasticsearch or a cloud
+ * redis, valkey, mysql, mariadb, postgres, memcached, elasticsearch or a cloud
  * emulator. The file is read, never sourced.
  *
  * @return list<string>
@@ -325,6 +325,7 @@ $services = [
     ['label' => 'MariaDB', 'host' => 'mariadb', 'port' => 3306, 'profile' => 'mariadb'],
     ['label' => 'PostgreSQL', 'host' => 'postgres', 'port' => 5432, 'profile' => 'postgres'],
     ['label' => 'redis', 'host' => 'redis', 'port' => 6379, 'profile' => 'redis'],
+    ['label' => 'valkey', 'host' => 'valkey', 'port' => 6379, 'profile' => 'valkey'],
     ['label' => 'memcached', 'host' => 'memcached', 'port' => 11211, 'profile' => 'memcached'],
     ['label' => 'Elasticsearch', 'host' => 'elasticsearch', 'port' => 9200, 'profile' => 'elasticsearch'],
     // the cloud emulators: the name on the network is the name of the profile,
@@ -412,7 +413,7 @@ $phpSeries = array_values(array_filter(
     static fn (string $name): bool => preg_match('/^php[0-9]+$/', $name) === 1
 ));
 $engines = [];
-foreach (['mysql', 'mariadb', 'postgres', 'redis', 'elasticsearch'] as $engine) {
+foreach (['mysql', 'mariadb', 'postgres', 'redis', 'valkey', 'elasticsearch'] as $engine) {
     $engines[$engine] = versions($root . '/config/' . $engine);
 }
 

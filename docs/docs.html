@@ -64,6 +64,7 @@ laser help                   <span class="out"># the commands; laser dockerhelp 
       <tr><td><code>MARIADB_VERSION</code></td><td><code>10.11</code></td><td>the mariadb profile image and its config file</td></tr>
       <tr><td><code>POSTGRES_VERSION</code></td><td><code>15.1</code></td><td>the postgres profile image (<code>-alpine</code> is appended) and its config directory</td></tr>
       <tr><td><code>REDIS_VERSION</code></td><td><code>8.10</code></td><td>the redis profile image and <code>redis.conf</code></td></tr>
+      <tr><td><code>VALKEY_VERSION</code></td><td><code>9.2</code></td><td>the valkey profile image and <code>valkey.conf</code></td></tr>
       <tr><td><code>MEMCACHED_VERSION</code></td><td><code>1.6</code></td><td>the memcached profile image</td></tr>
       <tr><td><code>ELASTICSEARCH_VERSION</code></td><td><code>7.14.2</code></td><td>the elasticsearch profile image and <code>elasticsearch.yml</code></td></tr>
       <tr><td><code>RUSTFS_VERSION</code></td><td><code>1.0.4</code></td><td>the <code>s3</code> profile image, the emulator of the AWS S3 API</td></tr>
@@ -73,7 +74,7 @@ laser help                   <span class="out"># the commands; laser dockerhelp 
       <tr><td><code>DB_DATABASE</code>, <code>DB_USERNAME</code>, <code>DB_PASSWORD</code>, <code>DB_ROOT_PASSWORD</code></td><td><code>laser</code>, <code>laser</code>, <code>laser</code>, <code>root</code></td><td>the database and the accounts the mysql profile creates</td></tr>
       <tr><td><code>MARIADB_*</code></td><td>same shape</td><td>the same for the mariadb profile: database, user, password, root password</td></tr>
       <tr><td><code>POSTGRES_PASSWORD</code></td><td><code>postgres</code></td><td>the postgres password. <code>POSTGRES_USER</code>, <code>POSTGRES_DB</code>, <code>POSTGRES_INITDB_ARGS</code>, <code>POSTGRES_HOST_AUTH_METHOD</code> are also read when set</td></tr>
-      <tr><td><code>PROFILES</code></td><td><code>mysql,redis</code></td><td>the containers every project gets, comma separated: <code>mysql</code>, <code>mariadb</code>, <code>postgres</code>, <code>redis</code>, <code>memcached</code>, <code>elasticsearch</code>, the four cloud emulators <code>s3</code>, <code>gcs</code>, <code>azure</code> and <code>aws</code>. A project adds its own <code>PHP_VERSION</code> and <code>SERVICES</code> in <code>.laserstack</code>, and <code>laser up</code> merges them into the active profiles</td></tr>
+      <tr><td><code>PROFILES</code></td><td><code>mysql,redis</code></td><td>the containers every project gets, comma separated: <code>mysql</code>, <code>mariadb</code>, <code>postgres</code>, <code>redis</code>, <code>valkey</code>, <code>memcached</code>, <code>elasticsearch</code>, the four cloud emulators <code>s3</code>, <code>gcs</code>, <code>azure</code> and <code>aws</code>. A project adds its own <code>PHP_VERSION</code> and <code>SERVICES</code> in <code>.laserstack</code>, and <code>laser up</code> merges them into the active profiles</td></tr>
     </tbody>
   </table></div>
   <p>The versions each engine supports are on the <a href="features.html#versions-are-variables">features page</a>. A variable that names a version without a config directory gives you docker's own "bind source path does not exist" error: there is no validation layer in between.</p>
@@ -87,6 +88,7 @@ laser help                   <span class="out"># the commands; laser dockerhelp 
       <tr><td>mariadb</td><td><code>mariadb</code>, and <code>db</code> when it is the default engine</td><td>3306, or 3307 when mysql is the default</td></tr>
       <tr><td>postgres</td><td><code>postgres</code></td><td>5432</td></tr>
       <tr><td>redis</td><td><code>redis</code></td><td>6379</td></tr>
+      <tr><td>valkey</td><td><code>valkey</code></td><td>6379, or 6380 when the redis profile is also active</td></tr>
       <tr><td>memcached</td><td><code>memcached</code></td><td>11211</td></tr>
       <tr><td>elasticsearch</td><td><code>elasticsearch</code></td><td>9200 and 9300</td></tr>
       <tr><td>s3 (RustFS)</td><td><code>s3</code></td><td>9000, console 9001</td></tr>
@@ -139,13 +141,28 @@ laser versions</code></pre>
   <h2>Databases</h2>
   <ul>
     <li><code>laser mysql</code> and <code>laser psql</code> open the client of the database container of the active profile, with the credentials of <code>.env</code>, and pass extra arguments through: <code>laser mysql -e "select version()"</code>, <code>laser psql -c '\dt'</code>;</li>
-    <li>from the host, connect to <code>127.0.0.1</code> on the published port (3306, 5432, 6379, 11211, 9200) with the credentials in <code>.env</code> — for a GUI client, a dump/restore or a script;</li>
-    <li>a project reaches its database by name: <code>DB_HOST=mysql</code> or <code>DB_HOST=db</code> for the mysql profile, <code>DB_HOST=mariadb</code> or <code>DB_HOST=db</code> for the mariadb profile, <code>DB_HOST=postgres</code>, <code>REDIS_HOST=redis</code>, <code>MEMCACHED_HOST=memcached</code>. Those host names are what <code>laser scan</code> and the drivers assume;</li>
+    <li>from the host, connect to <code>127.0.0.1</code> on the published port (3306, 5432, 6379, 6380, 11211, 9200) with the credentials in <code>.env</code> — for a GUI client, a dump/restore or a script;</li>
+    <li>a project reaches its database by name: <code>DB_HOST=mysql</code> or <code>DB_HOST=db</code> for the mysql profile, <code>DB_HOST=mariadb</code> or <code>DB_HOST=db</code> for the mariadb profile, <code>DB_HOST=postgres</code>, <code>REDIS_HOST=redis</code> or <code>REDIS_HOST=valkey</code>, <code>MEMCACHED_HOST=memcached</code>. Those host names are what <code>laser scan</code> and the drivers assume;</li>
     <li>a project reaches a cloud emulator by the name of its profile — <code>s3:9000</code>, <code>gcs:4443</code>, <code>azure:10000</code>, <code>aws:4566</code> — and each one answers the protocol of its provider, so the SDK of the project changes one endpoint and nothing else: <code>AWS_ENDPOINT_URL=http://s3:9000</code>, <code>STORAGE_EMULATOR_HOST=http://gcs:4443</code>, the development connection string of Azurite, or <code>AWS_ENDPOINT_URL=http://aws:4566</code>;</li>
     <li>the elasticsearch profile runs with security disabled (<code>xpack.security.enabled: false</code>) so a local application can talk to it without certificates;</li>
     <li><strong>each database version has its own data volume</strong> (<code>&lt;project&gt;_dbdata_&lt;version&gt;</code>, and the same shape for mariadb and postgres), so changing a version keeps every other version's data and needs no <code>laser down -v</code>. A data directory is still readable only by the server version that created it, which is why the version is part of the volume name;</li>
     <li>the app image's <code>mysql</code> client is built on MariaDB Connector/C and cannot authenticate against MySQL 8.4 and newer, whose accounts use <code>caching_sha2_password</code>. Use <code>laser mysql</code>, which runs the client of the database container.</li>
   </ul>
+
+  <h2 id="cache-alternatives">Cache alternatives: Valkey, Memcached, Dragonfly, KeyDB and Garnet</h2>
+  <p>Three cache profiles ship in the stack:</p>
+  <ul>
+    <li><strong>redis</strong> — <code>redis:&lt;REDIS_VERSION&gt;-alpine</code>, config in <code>config/redis/&lt;version&gt;/redis.conf</code>, host port 6379 and <code>redis:6379</code> inside the network. A project sets <code>REDIS_HOST=redis</code>;</li>
+    <li><strong>valkey</strong> — <code>valkey:&lt;VALKEY_VERSION&gt;-alpine</code> (default 9.2), config in <code>config/valkey/&lt;version&gt;/valkey.conf</code>. It is a maintained BSD-3 fork of Redis that speaks RESP, so the <code>redis</code> PHP extension of the app images works with it unchanged: a Laravel project sets <code>REDIS_HOST=valkey</code>, <code>REDIS_PORT=6379</code>, <code>REDIS_CLIENT=phpredis</code>, and keeps <code>CACHE_STORE=redis</code> or <code>QUEUE_CONNECTION=redis</code>. Valkey publishes 6379 when it is the only cache server, or 6380 when the redis profile is active as well; inside the network it always answers at <code>valkey:6379</code>. <code>laser use valkey</code> adds it to one project's <code>.laserstack</code>;</li>
+    <li><strong>memcached</strong> — cache and sessions only. It has no queue, locks, pub/sub, tags, persistence or Lua scripts. Use it with <code>CACHE_STORE=memcached</code> and <code>SESSION_DRIVER=memcached</code> when a project needs only a cache store.</li>
+  </ul>
+  <p>Three other Redis-compatible servers are deliberately not shipped:</p>
+  <ul>
+    <li><strong>Dragonfly</strong> is compatible with Redis and Memcached and is fast and memory efficient, but its license is source-available from v2.1 (not OSI) and the free production tier of Dragonfly Enterprise is capped at 100 vCPUs. It is a server for throughput, not a default for local development. Use <code>valkey</code> or <code>redis</code>, or point a project at a Dragonfly server with <code>REDIS_HOST</code> and <code>REDIS_PORT</code> when it needs one;</li>
+    <li><strong>KeyDB</strong> is a multithreaded Redis fork without active maintenance: its maintainer left Snapchat in January 2025. Use <code>valkey</code>, the maintained Redis-compatible fork;</li>
+    <li><strong>Garnet</strong> (Microsoft) speaks RESP, but its command compatibility list is still partial. Verify Lua (<code>EVAL</code>), pub/sub and blocking commands before using it with Laravel queues and locks; use <code>valkey</code> or <code>redis</code> instead.</li>
+  </ul>
+  <p>A project that needs a server outside the stack, such as a managed Redis or Valkey, sets <code>REDIS_HOST</code> and <code>REDIS_PORT</code> in its <code>.env</code>. No stack change is needed: the <code>redis</code> PHP extension is already in the image.</p>
 
   <h2>Testing your setup</h2>
   <p><code>test/smoke.sh</code> starts the stack for real and checks it: nginx and php-fpm, the php.ini of the repository, an HTTP response, and the PDO path from the app container to the database. It runs once per PHP version and once per database profile, and a version variable drives it:</p>
@@ -225,7 +242,7 @@ docker run --init -p 8080:8080 --env-file .env.production myapp:latest</code></p
   <h2>Known limits</h2>
   <ul>
     <li><strong>PHP extensions follow the version, not the project.</strong> A project states the version it needs in <code>.laserstack</code> and the stack starts a worker container for it, but extensions, opcache and xdebug stay a property of that version. Run <code>laser up</code> after changing <code>.laserstack</code> so the worker of the new version starts;</li>
-    <li><strong>one version per database engine.</strong> mysql and mariadb can run side by side, as can postgres, redis, memcached and elasticsearch, but each engine runs the version you selected: a project chooses the engine and the services it needs, not the version of an engine;</li>
+    <li><strong>one version per database engine.</strong> mysql and mariadb can run side by side, as can postgres, redis, valkey, memcached and elasticsearch, but each engine runs the version you selected: a project chooses the engine and the services it needs, not the version of an engine;</li>
     <li><strong>a cloud emulator is not the cloud.</strong> Each of the four answers the protocol of its provider, which carries the code path of a project but not every corner of the API of a provider, and none of them carries a support promise. The <code>s3</code>, <code>gcs</code>, <code>azure</code> and <code>aws</code> profiles are for development and tests;</li>
     <li><strong>a suffix of your own needs <code>/etc/hosts</code></strong>. The default suffix, <code>localdev.it</code>, resolves every name under it to loopback for anyone, so it needs nothing at all; a local dnsmasq that <code>laser</code> installs and maintains, for a suffix of your own, is planned;</li>
     <li><strong>memcached is a cache store from 7.4 to 8.6:</strong> every image carries the <code>memcached</code> extension, so a project sets <code>CACHE_STORE=memcached</code> on any series;</li>

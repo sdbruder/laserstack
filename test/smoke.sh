@@ -31,10 +31,11 @@
 #   - PHP of the app container reaches the server with PDO, with the host name
 #     a project uses (db, mariadb, postgres)
 #
-# Stage "cache", for every cache profile (redis, memcached) and every version
-# it checks:
+# Stage "cache", for every cache profile (redis, valkey, memcached) and every
+# version it checks:
 #
-#   - the client extension is in the app image (the Redis and Memcached classes)
+#   - the client extension is in the app image (the Redis and Memcached classes;
+#     valkey uses the Redis class of phpredis)
 #   - PHP of the app container writes a value through the server and reads it
 #     back, which is what a Laravel cache store does
 #
@@ -65,6 +66,7 @@
 #        SMOKE_MYSQL_VERSION=9.7 SMOKE_DB_PROFILES=mysql test/smoke.sh 8.5
 #        SMOKE_MARIADB_VERSION=11.8 SMOKE_DB_PROFILES=mariadb test/smoke.sh 8.5
 #        SMOKE_POSTGRES_VERSION=18 SMOKE_DB_PROFILES=postgres test/smoke.sh 8.5
+#        SMOKE_CACHE_PROFILES=valkey test/smoke.sh 8.4
 #        SMOKE_CACHE_PROFILES=memcached test/smoke.sh 8.4
 #        SMOKE_CACHE_PROFILES="" test/smoke.sh 8.4      (skip the cache stage)
 #        SMOKE_CLOUD_PROFILES="s3 gcs" test/smoke.sh 8.4
@@ -91,7 +93,7 @@ smoke_mariadb_version="${SMOKE_MARIADB_VERSION:-}"
 smoke_postgres_version="${SMOKE_POSTGRES_VERSION:-}"
 # the cache profiles to test against the client extensions of the image. An
 # explicit empty value skips the whole stage.
-cache_profiles="${SMOKE_CACHE_PROFILES-redis memcached}"
+cache_profiles="${SMOKE_CACHE_PROFILES-redis valkey memcached}"
 # versions whose image has no client for the cache profiles, so there is
 # nothing to test. Every image carries the client, so none is skipped.
 cache_skip_versions="${SMOKE_CACHE_SKIP_VERSIONS-}"
@@ -490,13 +492,13 @@ cachecheck() {
   local profile="$1" out=""
 
   case "$profile" in
-  redis)
+  redis | valkey)
     for _ in $(seq "$db_wait_seconds"); do
-      out=$("$laser" appexec php -r "\$r=new Redis();\$r->connect('redis',6379);\$r->set('laser','smoke');echo \$r->get('laser');" 2>&1 | tr '\n' ' ' | tr -s ' ')
+      out=$("$laser" appexec php -r "\$r=new Redis();\$r->connect('$profile',6379);\$r->set('laser','smoke');echo \$r->get('laser');" 2>&1 | tr '\n' ' ' | tr -s ' ')
       [ "$out" == "smoke" ] && break
       sleep 1
     done
-    check "PHP of the image reaches redis with the Redis class (${out:0:120})" \
+    check "PHP of the image reaches $profile with the Redis class (${out:0:120})" \
       "$([ "$out" == "smoke" ] && echo 0 || echo 1)"
     ;;
   memcached)
