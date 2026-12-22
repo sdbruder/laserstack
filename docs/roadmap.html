@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap — Laser Stack</title>
-<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.18.0.">
+<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.19.0.">
 <link rel="canonical" href="https://localdev.it/laserstack/roadmap.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Roadmap — Laser Stack">
@@ -57,6 +57,12 @@
   <p><strong>Mostly moot, and worth saying:</strong> the domain <code>localdev.it</code> already does this without any daemon. Every name under it resolves to <code>127.0.0.1</code> and <code>::1</code> for anyone, so <code>SUFFIX=localdev.it</code> gives every project a working name with nothing installed and nothing to maintain — which is why it is the default of <code>env.example</code> now, and a project needs no DNS step at all. What remains above is the convenience of a suffix of the user's own.</p>
 
   <hr>
+
+  <h2>Just shipped — 0.19.0, 2026-12-22</h2>
+  <ul>
+    <li><strong>Valkey profile</strong>: <code>PROFILES=valkey</code> runs <code>valkey/valkey:${VALKEY_VERSION:-9.2}-alpine</code>, a maintained BSD-3 Redis-compatible fork, with config in <code>config/valkey/&lt;version&gt;/valkey.conf</code> and <code>VALKEY_VERSION</code> in <code>.env</code>. It speaks RESP, so the <code>redis</code> PHP extension of the app images works with it unchanged: a project sets <code>REDIS_HOST=valkey</code>, <code>REDIS_PORT=6379</code> and <code>REDIS_CLIENT=phpredis</code>. In the network it answers to <code>valkey:6379</code>; on the host it publishes 6379 alone or 6380 when the <code>redis</code> profile is active as well. <code>laser use valkey</code> gives it to one project, the dashboard probes it, and the smoke test covers it in the <code>cache</code> stage;</li>
+    <li><strong>Cache alternatives documented</strong>: the stack ships Redis, Valkey and Memcached. Dragonfly, KeyDB and Garnet are deliberately not shipped — Dragonfly is source-available from v2.1 with a 100 vCPU free Enterprise tier, KeyDB has no active maintenance since January 2025, and Garnet has partial command compatibility (verify Lua, pub/sub and blocking commands). The docs suggest Valkey or Redis, or Memcached for cache and sessions only.</li>
+  </ul>
 
   <h2>Just shipped — 0.18.0, 2026-12-22</h2>
   <ul>
