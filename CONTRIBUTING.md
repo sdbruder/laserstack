@@ -103,15 +103,19 @@ proxies to the Octane server in the same PHP container. A new kind of project
 is one more file in `libs/`, sourced there, and a pull request is welcome.
 
 The `octane` driver is active for a Laravel project with `OCTANE=frankenphp` on
-PHP 8.6 only: the FrankenPHP binary is in `laserstack_app/8.6/Dockerfile` and
-no other image. Its two templates are
-`config/nginx/http.d/octaneProxyVhost.conf.template` and
-`octaneProxyVhostHttps.conf.template`. `laser use octane` is the user entry point:
-the Octane supervisor `config/octane/start.sh` runs under supervisord in the PHP
-8.6 container (the app container on an 8.6 stack, `config/supervisord.8.6/worker.conf`
-in the `php86` worker), so `laser up` starts and waits for the servers and there
-is no server command. `test/smoke.sh` checks the vhost, the Octane program and
-the binary at 8.6.
+PHP 8.6 only and renders a vhost that proxies to the `octane` service. The
+FrankenPHP binary lives in the separate `laserstack/octane:8.6` image
+(`laserstack_app/octane/Dockerfile`); no standard app image carries it. The
+`octane` service in `docker-compose.yml` uses `config/octane/start.sh` as its
+command and mounts `config` and `libs`; the `octane` profile is emitted by
+`laserstack::profiles` for a PHP 8.6 project with the marker. `laser use octane`
+is the user entry point: `laser up` starts the container and waits for the
+servers, and there is no server command. `phpservice` returns `octane` for an
+active Octane project (so `artisan`, `php`, `tinker` and `test` run in the
+container of the runtime and `octane:reload` reaches the PID namespace of the
+server), while `phpcontainer` keeps `app` or the `php86` worker for `composer`,
+`shell` and `appexec`. `test/smoke.sh` checks the vhost and that the app image
+stays free of `frankenphp`; the image repository has `octane/smoke.sh`.
 
 ## Add a PHP version
 
@@ -415,8 +419,7 @@ declarations with the `PROFILES` of `.env` (`libs/laserstack.sh`,
 `refresh_profiles` in `laser`), and a database engine that is not the default
 gets its own host port through the generated compose override. One worker
 container per version in use then serves the projects that ask for it: the same
-published image with php-fpm running, no nginx, no published port; the `php86`
-worker also runs the Octane supervisor. The front
+published image with php-fpm running, no nginx, no published port. The front
 door does not move — the `app` container keeps port 80/443, TLS, the dashboard,
 `/etc/hosts` and the vhosts — so `laser tls`, `laser share` and a project without
 a marker are untouched. `laser php`, `laser artisan`, `laser composer`,

@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # The vhost of a Laravel Octane project that runs on FrankenPHP. Octane keeps
-# the application in memory: the Octane supervisor of the PHP 8.6 container
-# (`config/octane/start.sh`, started by `laser up`) runs
-# `php artisan octane:start --server=frankenphp` for the project, and the nginx
-# of the app container, which stays the front door, proxies every request to it.
+# the application in memory: the octane container (`laserstack/octane:8.6`, see
+# config/octane/start.sh) runs `php artisan octane:start --server=frankenphp`
+# for the project, and the nginx of the app container, which stays the front
+# door, proxies every request to it.
 #
 # The server listens on OCTANE_PORT of the project .laserstack, then .env, then
 # 8000. FrankenPHP is in the PHP 8.6 image only, so the marker is active only
@@ -66,17 +66,12 @@ function octane::port() {
 }
 
 # The address of the Octane server of a project as nginx of the app container
-# reaches it: the app container itself when the project runs on the version of
-# the stack, otherwise its PHP worker over the docker network.
+# reaches it: the octane service over the docker network, on the port of the
+# project. The name is resolved at request time: an octane server that is not
+# started fails this one project with a 502 instead of keeping nginx from
+# starting.
 function octane::upstream() {
-  local project_path=${1} version port
-  version=$(octane::version "$project_path")
-  port=$(octane::port "$project_path")
-  if [ "$version" == "${PHP_VERSION:-}" ]; then
-    echo "127.0.0.1:$port"
-  else
-    echo "$(phpservice_name "$version"):$port"
-  fi
+  echo "octane:$(octane::port "${1}")"
 }
 
 function octane::config() {
@@ -88,8 +83,9 @@ function octane::config() {
   https_rendered="$dir/$project-https.conf"
   version=$(octane::version "$project_path")
 
-  # FrankenPHP is in the 8.6 image only. On another series the marker switches
-  # nothing: the project stays on php-fpm, and a vhost of an earlier scan goes.
+  # FrankenPHP is in laserstack/octane:8.6 (PHP 8.6) only. On another series
+  # the marker switches nothing: the project stays on php-fpm, and a vhost of
+  # an earlier scan goes.
   if [ "$version" != "8.6" ]; then
     echoerr "SCAN: $project asks for Octane with FrankenPHP on PHP $version: only PHP 8.6 carries FrankenPHP, serving it through php-fpm"
     octane::remove "$rendered" "$https_rendered"
@@ -109,17 +105,12 @@ function octane::config() {
 
   port=$(octane::port "$project_path")
   upstream=$(octane::upstream "$project_path")
-  if [ "$version" != "${PHP_VERSION:-}" ]; then
-    # the project asks for its own PHP 8.6 container. The name is resolved at
-    # request time: a worker that is not up fails this project with a 502
-    # instead of keeping nginx from starting.
-    case ",${PROFILES:-}," in
-    *",$(phpservice_name "$version"),"*) ;;
-    *)
-      echoerr "SCAN: $project asks for Octane on PHP $version, but $(phpservice_name "$version") is not active: run laser up so the stack starts it from .laserstack"
-      ;;
-    esac
-  fi
+  case ",${PROFILES:-}," in
+  *",octane,"*) ;;
+  *)
+    echoerr "SCAN: $project asks for Octane, but the octane profile is not active: run laser up so it starts from .laserstack"
+    ;;
+  esac
 
   sed -e "s/__PROJECT__/$project/g" \
     -e "s/__SUFFIX__/${SUFFIX:-localdev.it}/g" \

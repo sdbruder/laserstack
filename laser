@@ -250,40 +250,34 @@ function octane_vhosts_current() {
 }
 
 function octane_ready() {
-  # Wait until the Octane servers of the projects that run on this stack listen
-  # in their PHP container. The octane program of the container starts them
-  # after it reads /var/www, a second or two after `laser up`; returning while
-  # they boot would make the first page load a 502. A project whose
-  # laravel/octane is not installed yet has no server to wait for.
-  local folder project version service port try ready
+  # Wait until the Octane servers of the projects listen in the octane
+  # container. Its runner starts them after it reads /var/www, a second or two
+  # after `laser up`; returning while they boot would make the first page load a
+  # 502. A project whose laravel/octane is not installed yet has no server to
+  # wait for.
+  local folder project port try ready
+  [ -n "$(dc ps -q octane 2>/dev/null)" ] || return 0
   for folder in "$projects_dir"/*; do
     [ -d "$folder" ] || continue
     [ -f "$folder/vendor/laravel/octane/composer.json" ] || continue
     octane::active "$folder" 2>/dev/null || continue
     project=$(basename "$folder")
-    version=$(octane::version "$folder")
-    if [ "$version" == "$PHP_VERSION" ]; then
-      service=app
-    else
-      service=$(phpservice_name "$version")
-    fi
-    [ -n "$(dc ps -q "$service" 2>/dev/null)" ] || continue
     port=$(octane::port "$folder")
     ready=0
     for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-      if dc exec -T -e "OCTANE_PROBE_PORT=$port" "$service" php -r 'exit(@fsockopen("127.0.0.1", getenv("OCTANE_PROBE_PORT")) ? 0 : 1);' >/dev/null 2>&1; then
+      if dc exec -T -e "OCTANE_PROBE_PORT=$port" octane php -r 'exit(@fsockopen("127.0.0.1", getenv("OCTANE_PROBE_PORT")) ? 0 : 1);' >/dev/null 2>&1; then
         ready=1
         break
       fi
       if [ "$try" == "1" ]; then
-        echo "OCTANE: waiting for $project on :$port (the container starts it with the stack)"
+        echo "OCTANE: waiting for $project on :$port (the octane container starts it with the stack)"
       fi
       sleep 1
     done
     if [ "$ready" == "1" ]; then
       [ "$try" -gt 1 ] && echo "OCTANE: $project answers on :$port"
     else
-      warning_message "OCTANE: $project is still not listening on :$port; check: laser logs $service"
+      warning_message "OCTANE: $project is still not listening on :$port; check: laser logs octane"
     fi
   done
 }
@@ -334,17 +328,6 @@ function up() {
     done
     if [ "$vhost_missing" == "1" ]; then
       echo "SCAN: this app container predates the release, restarting it so it scans the projects at start"
-      dc restart app >/dev/null
-    fi
-  fi
-
-  # An app container created before the Octane program existed runs a
-  # supervisord that does not know it: one restart hands it the new config of
-  # the mounted file. The php86 worker is recreated by compose itself when its
-  # command and mounts changed.
-  if [ "$PHP_VERSION" == "8.6" ] && [ -n "$(dc ps -q app)" ]; then
-    if ! dc exec -T app supervisorctl status octane 2>/dev/null | grep -q '^octane'; then
-      echo "OCTANE: this app container predates the Octane program, restarting it"
       dc restart app >/dev/null
     fi
   fi
@@ -559,10 +542,10 @@ function use() {
     scan
   fi
   if [ "$engine" == "php" ] && [ "$starts" == "1" ]; then
-    echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpservice "$project")"
+    echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpcontainer "$project")"
   fi
   if [ "$engine" == "octane" ] && [ "$action" == "add" ]; then
-    echo "USE: the container $(phpservice "$project") runs the Octane server automatically; install Octane in it: laser composer require laravel/octane && laser artisan octane:install --server=frankenphp"
+    echo "USE: the octane container runs the Octane server automatically; install Octane in the project: laser composer require laravel/octane && laser artisan octane:install --server=frankenphp"
   fi
 }
 
@@ -644,7 +627,7 @@ function artisan() {
 function composer() {
   project=$1
   shift
-  dc exec --workdir "/var/www/$project" "$(phpservice "$project")" composer "$@"
+  dc exec --workdir "/var/www/$project" "$(phpcontainer "$project")" composer "$@"
 }
 
 function dbhost() {
@@ -674,16 +657,30 @@ function dbhost() {
   fi
 }
 
-function phpservice() {
-  # Service that serves a project: the app container, unless the project states
-  # a version of its own in .laserstack. That file is read, never sourced: a
-  # project file must not be able to run code during a scan.
+function phpcontainer() {
+  # The container of the standard PHP image of a project: the app container,
+  # unless the project states a version of its own in .laserstack. That file is
+  # read, never sourced: a project file must not be able to run code during a
+  # scan. It carries php-fpm and the command line tools (composer, node, bash).
   local project=$1 version
   version=$(laserstack::get "$projects_dir/$project" PHP_VERSION)
   if [ -n "$version" ] && [ "$version" != "$PHP_VERSION" ]; then
     phpservice_name "$version"
   else
     echo app
+  fi
+}
+
+function phpservice() {
+  # The container that runs the code of a project: the octane container for a
+  # project with OCTANE=frankenphp (its embedded PHP 8.6 is the runtime of the
+  # server, and octane:reload must run in its PID namespace), otherwise the
+  # standard PHP container of the project.
+  local project=$1
+  if octane::active "$projects_dir/$project" 2>/dev/null; then
+    echo octane
+  else
+    phpcontainer "$project"
   fi
 }
 
@@ -1133,13 +1130,13 @@ function share() {
 function shell() {
   project=$1
   shift
-  dc exec --workdir "/var/www/$project" "$(phpservice "$project")" bash "$@"
+  dc exec --workdir "/var/www/$project" "$(phpcontainer "$project")" bash "$@"
 }
 
 function appexec() {
   project=$1
   shift
-  dc exec --workdir "/var/www/$project" "$(phpservice "$project")" "$@"
+  dc exec --workdir "/var/www/$project" "$(phpcontainer "$project")" "$@"
 }
 
 function yarn() {

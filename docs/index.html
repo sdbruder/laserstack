@@ -270,10 +270,10 @@
       <tr><td><code>8.3</code></td><td>314 MB</td><td>86.7 MB</td><td>3.6× smaller</td></tr>
       <tr><td><code>8.4</code></td><td>318 MB</td><td>89.0 MB</td><td>3.6× smaller</td></tr>
       <tr><td><code>8.5</code></td><td>328 MB</td><td>99.0 MB</td><td>3.3× smaller</td></tr>
-      <tr><td><code>8.6</code></td><td>519 MB</td><td>99.9 MB</td><td>5.2× smaller</td></tr>
+      <tr><td><code>8.6</code></td><td>340 MB</td><td>99.9 MB</td><td>3.4× smaller</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Sizes from <code>docker images</code> on arm64, 2026-12-10; the <code>8.6</code> development image is re-measured on 2026-12-23 with the FrankenPHP binary that Laravel Octane needs. The nightly workflow builds both images; production tags are the series, the exact PHP version and <code>latest</code> (8.5).</p>
+  <p class="note">Sizes from <code>docker images</code> on arm64, 2026-12-10. Laravel Octane lives in its own image, <code>laserstack/octane:8.6</code> (192 MB), pulled only when a project asks for it. The nightly workflow builds the images; production tags are the series, the exact PHP version and <code>latest</code> (8.5).</p>
   <div class="features">
     <article class="feature">
       <h3>What it keeps</h3>
@@ -364,7 +364,7 @@
         <div class="row mock-foot"><span>nginx → Octane :8000</span></div>
       </div>
       <h3>Laravel Octane</h3>
-      <p>On <strong>PHP 8.6 only</strong>, <code>laser use octane</code> marks the project and <code>laser up</code> keeps Laravel Octane running on the bundled FrankenPHP binary; there is no server command to start. The vhost proxies the project name to the server in its PHP container.</p>
+      <p>On <strong>PHP 8.6 only</strong>, <code>laser use octane</code> marks the project and <code>laser up</code> keeps Laravel Octane running on the separate <code>laserstack/octane:8.6</code> image (192 MB, FrankenPHP with embedded PHP 8.6); the standard app images stay free of it. There is no server command to start. The vhost proxies the project name to the <code>octane</code> container.</p>
     </article>
   </div>
   <p class="section-lede" style="margin-top:1.4rem">A PHP project gets one vhost for <code>project.SUFFIX</code>, serving its <code>public/</code> directory. A project that needs something else ships a <code>laserstack-nginx.conf</code> in its root and the generic driver installs it. Nothing is generated into your checkout.</p>

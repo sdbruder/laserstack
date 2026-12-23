@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # The .laserstack file of a project: KEY=VALUE lines, read and never sourced.
-# PHP_VERSION selects the PHP worker of the project. SERVICES lists the stack
+# PHP_VERSION selects the PHP worker of the project. OCTANE=frankenphp adds the
+# octane profile (on PHP 8.6). SERVICES lists the stack
 # services the project needs (redis, valkey, mysql, mariadb, postgres,
 # memcached, elasticsearch, s3, gcs, azure, aws), comma separated. `laser up`
 # adds the PHP version and the services of every project to the active
@@ -90,6 +91,10 @@ function laserstack::profiles() {
     version=$(laserstack::get "$project" PHP_VERSION)
     if [ -n "$version" ] && [ "$version" != "$stack_php" ]; then
       phpservice_name "$version"
+    fi
+    # Octane runs in its own container and image, only on PHP 8.6
+    if [ "${version:-$stack_php}" == "8.6" ] && [ "$(laserstack::get "$project" OCTANE)" == "frankenphp" ]; then
+      echo octane
     fi
     while IFS= read -r service; do
       [ -n "$service" ] && printf '%s\n' "$service"

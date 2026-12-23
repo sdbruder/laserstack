@@ -236,18 +236,6 @@ for version in $versions; do
   done
   check "nginx and php-fpm are RUNNING" "$([ "$state" == "2" ] && echo 0 || echo 1)"
 
-  # The Octane program exists in the supervisord config of 8.6 only: it keeps
-  # the Octane servers of projects with OCTANE=frankenphp, without a command.
-  if [ "$version" == "8.6" ]; then
-    octane_state=""
-    for _ in $(seq "$wait_seconds"); do
-      octane_state=$("$laser" appexec supervisorctl status octane 2>/dev/null | grep -c '^octane[[:space:]]*RUNNING' || true)
-      [ "$octane_state" == "1" ] && break
-      sleep 1
-    done
-    check "the octane program is RUNNING" "$([ "$octane_state" == "1" ] && echo 0 || echo 1)"
-  fi
-
   log=$("$laser" logs --tail 200 app 2>&1)
   check "no nginx emergency in the log" "$(echo "$log" | grep -qi emerg && echo 1 || echo 0)"
 
@@ -326,14 +314,16 @@ for version in $versions; do
   euid=$(echo "$body" | sed -n 's/.*euid=\([0-9]*\).*/\1/p')
   check "the request runs as the laser user (euid $euid)" "$([ "${euid:-0}" == "1000" ] && echo 0 || echo 1)"
 
-  # Octane with FrankenPHP exists on PHP 8.6 only: the binary is in that image,
-  # and the driver renders a proxy vhost for a Laravel project with
-  # OCTANE=frankenphp. A marker on another series stays on php-fpm.
+  # Octane with FrankenPHP exists on PHP 8.6 only, in its own image: the app
+  # image stays free of frankenphp, and the driver renders a proxy vhost to the
+  # octane service for a Laravel project with OCTANE=frankenphp. A marker on
+  # another series stays on php-fpm.
+  if "$laser" appexec sh -c 'command -v frankenphp >/dev/null' 2>/dev/null; then
+    check "the $version app image stays free of frankenphp" 1
+  else
+    check "the $version app image stays free of frankenphp" 0
+  fi
   if [ "$version" == "8.6" ]; then
-    frankenphp_out=$("$laser" appexec frankenphp version 2>&1)
-    frankenphp_status=$?
-    check "the 8.6 image carries a working frankenphp (${frankenphp_out%%$'\n'*})" \
-      "$([ "$frankenphp_status" -eq 0 ] && [ -n "$frankenphp_out" ] && echo 0 || echo 1)"
 
     mkdir -p "$projects_dir/$octane_project/public"
     printf '#!/usr/bin/env php\n<?php\n' >"$projects_dir/$octane_project/artisan"
@@ -347,8 +337,8 @@ for version in $versions; do
       "$laser" scan >/dev/null 2>&1
     octane_vhost="$octane_out/$octane_project.conf"
     octane_vhost_https="$octane_out/$octane_project-https.conf"
-    check "laser scan rendered the octane vhost as a proxy to 127.0.0.1:8000" \
-      "$([ -f "$octane_vhost" ] && grep -q 'proxy_pass http://\$octane' "$octane_vhost" && grep -q 'set \$octane 127.0.0.1:8000' "$octane_vhost" && echo 0 || echo 1)"
+    check "laser scan rendered the octane vhost as a proxy to octane:8000" \
+      "$([ -f "$octane_vhost" ] && grep -q 'proxy_pass http://\$octane' "$octane_vhost" && grep -q 'set \$octane octane:8000' "$octane_vhost" && echo 0 || echo 1)"
     check "the octane vhost has its https twin" \
       "$([ -f "$octane_vhost_https" ] && echo 0 || echo 1)"
     check "laser list names the octane backend" \

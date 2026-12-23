@@ -82,10 +82,10 @@
       <tr><td><code>8.3</code></td><td>314 MB</td><td>86.7 MB</td><td>3.6× smaller</td></tr>
       <tr><td><code>8.4</code></td><td>318 MB</td><td>89.0 MB</td><td>3.6× smaller</td></tr>
       <tr><td><code>8.5</code></td><td>328 MB</td><td>99.0 MB</td><td>3.3× smaller</td></tr>
-      <tr><td><code>8.6</code></td><td>519 MB</td><td>99.9 MB</td><td>5.2× smaller</td></tr>
+      <tr><td><code>8.6</code></td><td>340 MB</td><td>99.9 MB</td><td>3.4× smaller</td></tr>
     </tbody>
   </table></div>
-  <p>The development sizes are larger than the November snapshot above because the nightly rebuilds moved the Alpine base since then; the <code>8.6</code> row is re-measured on 2026-12-23 and includes the FrankenPHP binary (about 180 MB) that powers Laravel Octane on PHP 8.6. The production image leaves out the workstation toolchain (composer, phpunit, node, npm, yarn, git, vim, sudo, the mysql and psql clients) and Xdebug; it runs as uid 10001, uses runit as PID 1, and serves one fixed document root on 8080. What it keeps is the PHP surface of the series, including redis and memcached, opcache, the 100 MiB upload limit and a health check.</p>
+  <p>The development sizes are larger than the November snapshot above because the nightly rebuilds moved the Alpine base since then. Laravel Octane lives in its own image, <code>laserstack/octane:8.6</code> (192 MB), so the standard app images stay at the size of their series. The production image leaves out the workstation toolchain (composer, phpunit, node, npm, yarn, git, vim, sudo, the mysql and psql clients) and Xdebug; it runs as uid 10001, uses runit as PID 1, and serves one fixed document root on 8080. What it keeps is the PHP surface of the series, including redis and memcached, opcache, the 100 MiB upload limit and a health check.</p>
 
   <h2>Idle memory</h2>
   <p><code>docker stats --no-stream</code>, after the stack was up and then left alone for 60 s:</p>
