@@ -91,14 +91,24 @@ every name under the suffix. `LASERSTACK_NGINX_DIR` and
 `LASERSTACK_NGINX_TEMPLATES` select the project vhosts and the templates; on the
 host both are `config/nginx/http.d`.
 
-The `generic`, `wordpress`, `laravel`, `symfony`, `laravel-rust` and
-`laravel-go` drivers are examples; `multilaravel` is not a project driver, it
-only keeps the default vhost out of the scan, because the start script renders
-`config/nginx/http.d/multiProjectLaravel.conf.template` at every nginx start and
-a second default server makes nginx fail. `phpversion` is not a project driver
-either: it renders the vhost of a project that asks for another PHP version in
-`.laserstack`, and removes it again when the marker goes. A new kind of project
+The `generic`, `wordpress`, `laravel`, `symfony`, `laravel-rust`,
+`laravel-go` and `octane` drivers are examples; `multilaravel` is not a project
+driver, it only keeps the default vhost out of the scan, because the start
+script renders `config/nginx/http.d/multiProjectLaravel.conf.template` at every
+nginx start and a second default server makes nginx fail. `phpversion` is not a
+project driver either: it renders the vhost of a project that asks for another
+PHP version in `.laserstack`, and removes it again when the marker goes. It
+leaves the vhost of an active `octane` project alone, because that driver
+proxies to the Octane server in the same PHP container. A new kind of project
 is one more file in `libs/`, sourced there, and a pull request is welcome.
+
+The `octane` driver is active for a Laravel project with `OCTANE=frankenphp` on
+PHP 8.6 only: the FrankenPHP binary is in `laserstack_app/8.6/Dockerfile` and
+no other image. Its two templates are
+`config/nginx/http.d/octaneProxyVhost.conf.template` and
+`octaneProxyVhostHttps.conf.template`. `laser use octane` and `laser octane`
+are the user entry points, and `test/smoke.sh` checks the vhost and the binary
+at 8.6.
 
 ## Add a PHP version
 

@@ -178,6 +178,21 @@ function project_services(string $path): array
 }
 
 /**
+ * The OCTANE value of a project's `.laserstack`, or null when it has none.
+ * The file is read, never sourced.
+ */
+function octane_at(string $path): ?string
+{
+    $file = @file_get_contents($path . '/.laserstack');
+    if ($file === false || preg_match('/^OCTANE=(.+)$/m', $file, $matches) !== 1) {
+        return null;
+    }
+    $value = trim($matches[1], " \t\r\n\"'");
+
+    return $value === '' ? null : $value;
+}
+
+/**
  * The driver `laser scan` identifies a project by, in the order of
  * `drivers::config`, which is the order that decides, and with the markers of
  * libs/*Driver.sh. A project of no driver gets no vhost of its own; the
@@ -200,6 +215,11 @@ function driver(string $path): ?string
         return 'wordpress';
     }
     if (is_file($path . '/artisan') && is_file($path . '/public/index.php')) {
+        $octaneVersion = php_at($path) ?? ((string) getenv('PHP_VERSION') ?: PHP_VERSION);
+        if (octane_at($path) === 'frankenphp' && $octaneVersion === '8.6') {
+            return 'octane';
+        }
+
         return 'laravel';
     }
     if (is_file($path . '/symfony.lock') && is_file($path . '/public/index.php')) {
@@ -610,11 +630,11 @@ footer { margin-top:26px; color:var(--muted); font-size:13px; }
                         <?php if ($project['self']): ?><span class="pill dim">this page</span><?php endif; ?>
                         <?php // the flags of a project the driver does not already describe: no public directory under no driver, and a vhost written outside the driver ?>
                         <?php if ($project['driver'] === null && !$project['public']): ?><span class="pill dim" title="no public directory and no driver: the multi-project vhost cannot serve it">no public/</span><?php endif; ?>
-                        <?php if ($project['vhost'] && !in_array($project['driver'], ['wordpress', 'generic', 'laravel-rust', 'laravel-go'], true)): ?><span class="pill on" title="laserstack serves this project through an nginx vhost of its own, not through the multi-project one">own vhost</span><?php endif; ?>
+                        <?php if ($project['vhost'] && !in_array($project['driver'], ['wordpress', 'generic', 'laravel-rust', 'laravel-go', 'octane'], true)): ?><span class="pill on" title="laserstack serves this project through an nginx vhost of its own, not through the multi-project one">own vhost</span><?php endif; ?>
                     </li>
                 <?php endforeach; ?>
             </ul>
-            <p class="note"><code><?= e($projectsDir) ?></code>, <code>PROJECTS_DIRECTORY</code> in <code>.env</code>. A Laravel or Symfony project needs no vhost of its own: add a directory with a <code>public/index.php</code> and it answers on its own name. A <code>.laserstack</code> file adds <code>PHP_VERSION</code> and <code>SERVICES</code> (<code>redis,mysql</code>) to the active profiles, which <code>laser up</code> starts. The scan at every nginx start, and <code>laser scan</code> while the stack is up, writes a vhost of its own for a project that needs one — it ships a <code>laserstack-nginx.conf</code>, it is WordPress, it is Laravel Rust, or it asks for another PHP version in <code>.laserstack</code>. The first pill is the driver the scan finds: <code>laravel</code> carries an <code>artisan</code>, <code>symfony</code> a <code>symfony.lock</code>, <code>wordpress</code> a <code>wp-config.php</code>, <code>laravel-rust</code> a <code>Cargo.toml</code> that depends on it, <code>laravel-go</code> a <code>go.mod</code> that requires it, <code>generic</code> a <code>laserstack-nginx.conf</code>, and a project of no driver is served by the multi-project vhost. The code is the answer of the front page, one HEAD request through the vhost of that name: green from 200 to 399, red from 400 up, grey when nothing answered within a second. <code>own vhost</code> means laserstack serves the project through an nginx vhost of its own instead of the multi-project one; <code>no public/</code> means no driver claims it and the multi-project vhost cannot reach it.</p>
+            <p class="note"><code><?= e($projectsDir) ?></code>, <code>PROJECTS_DIRECTORY</code> in <code>.env</code>. A Laravel or Symfony project needs no vhost of its own: add a directory with a <code>public/index.php</code> and it answers on its own name. A <code>.laserstack</code> file adds <code>PHP_VERSION</code> and <code>SERVICES</code> (<code>redis,mysql</code>) to the active profiles, which <code>laser up</code> starts. The scan at every nginx start, and <code>laser scan</code> while the stack is up, writes a vhost of its own for a project that needs one — it ships a <code>laserstack-nginx.conf</code>, it is WordPress, it is Laravel Rust, it is a Laravel Octane project on PHP 8.6, or it asks for another PHP version in <code>.laserstack</code>. The first pill is the driver the scan finds: <code>laravel</code> carries an <code>artisan</code>, <code>symfony</code> a <code>symfony.lock</code>, <code>wordpress</code> a <code>wp-config.php</code>, <code>laravel-rust</code> a <code>Cargo.toml</code> that depends on it, <code>laravel-go</code> a <code>go.mod</code> that requires it, <code>generic</code> a <code>laserstack-nginx.conf</code>, and a project of no driver is served by the multi-project vhost. The code is the answer of the front page, one HEAD request through the vhost of that name: green from 200 to 399, red from 400 up, grey when nothing answered within a second. <code>own vhost</code> means laserstack serves the project through an nginx vhost of its own instead of the multi-project one; <code>no public/</code> means no driver claims it and the multi-project vhost cannot reach it.</p>
         </section>
 
         <section class="card wide">

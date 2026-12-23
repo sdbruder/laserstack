@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laser Stack — a lean local development stack for many projects</title>
-<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust and Laravel Go projects at once in a small set of Alpine containers: one nginx, one PHP-FPM per version, and the services each project declares in .laserstack — Redis, Valkey or Memcached for cache. Pick versions with a variable.">
+<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and Laravel Octane projects at once in a small set of Alpine containers: one nginx, one PHP-FPM per version, and the services each project declares in .laserstack — Redis, Valkey or Memcached for cache. Pick versions with a variable.">
 <link rel="canonical" href="https://localdev.it/laserstack/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Laser Stack">
 <meta property="og:title" content="Laser Stack — a lean local development stack for many projects">
-<meta property="og:description" content="Many projects, one small set of containers: per-project PHP versions and services in .laserstack, MySQL and MariaDB side by side, Redis, Valkey and Memcached in the cache profiles, Laravel, Symfony, WordPress, Laravel Rust and Laravel Go. Alpine images, no VM.">
+<meta property="og:description" content="Many projects, one small set of containers: per-project PHP versions and services in .laserstack, MySQL and MariaDB side by side, Redis, Valkey and Memcached in the cache profiles, Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and Laravel Octane on FrankenPHP (PHP 8.6 only). Alpine images, no VM.">
 <meta property="og:url" content="https://localdev.it/laserstack/">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,7 +30,7 @@
 <section class="hero"><div class="wrap">
   <p class="eyebrow">the localdev.it stack · macOS · Linux · WSL2</p>
   <h1>Many projects.<br>One small stack.</h1>
-  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, and the services each project declares. <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door. No VM, no per-project containers, no dashboard application to install.</p>
+  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, and the services each project declares. <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door, and a Laravel project can run <strong>Laravel Octane on FrankenPHP</strong> on PHP 8.6. No VM, no per-project containers, no dashboard application to install.</p>
   <a class="announce" href="docs.html#cache-alternatives">
     <span class="badge">New in 0.19</span>
     <span><strong>Valkey profile</strong>: <code>PROFILES=valkey</code> runs a maintained Redis-compatible cache with the same PHP client — <code>REDIS_HOST=valkey</code>. Redis stays on 6379, Valkey publishes 6380 when both run; the docs cover Memcached and why Dragonfly, KeyDB and Garnet are not shipped.</span>
@@ -270,10 +270,10 @@
       <tr><td><code>8.3</code></td><td>314 MB</td><td>86.7 MB</td><td>3.6× smaller</td></tr>
       <tr><td><code>8.4</code></td><td>318 MB</td><td>89.0 MB</td><td>3.6× smaller</td></tr>
       <tr><td><code>8.5</code></td><td>328 MB</td><td>99.0 MB</td><td>3.3× smaller</td></tr>
-      <tr><td><code>8.6</code></td><td>340 MB</td><td>99.9 MB</td><td>3.4× smaller</td></tr>
+      <tr><td><code>8.6</code></td><td>519 MB</td><td>99.9 MB</td><td>5.2× smaller</td></tr>
     </tbody>
   </table></div>
-  <p class="note">Sizes from <code>docker images</code> on arm64, 2026-12-10. The nightly workflow builds both images; production tags are the series, the exact PHP version and <code>latest</code> (8.5).</p>
+  <p class="note">Sizes from <code>docker images</code> on arm64, 2026-12-10; the <code>8.6</code> development image is re-measured on 2026-12-23 with the FrankenPHP binary that Laravel Octane needs. The nightly workflow builds both images; production tags are the series, the exact PHP version and <code>latest</code> (8.5).</p>
   <div class="features">
     <article class="feature">
       <h3>What it keeps</h3>
@@ -330,11 +330,11 @@
 
 <section id="drivers"><div class="wrap">
   <p class="kicker">06 · Frameworks</p>
-  <h2>Laravel, Symfony, WordPress, Rust, Go — or your own.</h2>
-  <p class="section-lede">The app container scans the projects before nginx starts, so <code>laser up -d</code> is enough. Each driver asks what a project is and writes its vhost: Laravel, Symfony, WordPress, <strong>Laravel Rust</strong>, <strong>Laravel Go</strong> and generic are in <code>libs/</code>.</p>
+  <h2>Laravel, Symfony, WordPress, Rust, Go, Octane — or your own.</h2>
+  <p class="section-lede">The app container scans the projects before nginx starts, so <code>laser up -d</code> is enough. Each driver asks what a project is and writes its vhost: Laravel, Symfony, WordPress, <strong>Laravel Rust</strong>, <strong>Laravel Go</strong>, <strong>Octane</strong> and generic are in <code>libs/</code>.</p>
   <div class="chips">
     <span class="chip">Laravel</span><span class="chip">Symfony</span><span class="chip">WordPress</span>
-    <span class="chip new">Laravel Rust</span><span class="chip new">Laravel Go</span>
+    <span class="chip new">Laravel Rust</span><span class="chip new">Laravel Go</span><span class="chip new">Laravel Octane</span>
     <span class="chip">generic</span><span class="chip">own nginx config</span>
   </div>
   <div class="grid">
@@ -356,6 +356,15 @@
       </div>
       <h3>Laravel Go</h3>
       <p>A <code>go.mod</code> that requires <code>go.laravel.com</code> is identified the same way. Start <code>laravel dev</code> (or the binary) and the stack gives it a trusted name, the dashboard and <code>laser list</code>.</p>
+    </article>
+    <article class="card">
+      <div class="mock">
+        <div class="row"><span class="url">octane-app.localdev.it</span><span class="ok end">200</span></div>
+        <div class="row"><span class="mock-k">.laserstack</span><span class="pill end">OCTANE=frankenphp</span></div>
+        <div class="row mock-foot"><span>nginx → Octane :8000</span></div>
+      </div>
+      <h3>Laravel Octane</h3>
+      <p>On <strong>PHP 8.6 only</strong>, <code>laser use octane</code> and <code>laser octane</code> run Laravel Octane on the bundled FrankenPHP binary. The vhost proxies the project name to the server in its PHP container.</p>
     </article>
   </div>
   <p class="section-lede" style="margin-top:1.4rem">A PHP project gets one vhost for <code>project.SUFFIX</code>, serving its <code>public/</code> directory. A project that needs something else ships a <code>laserstack-nginx.conf</code> in its root and the generic driver installs it. Nothing is generated into your checkout.</p>
@@ -438,8 +447,8 @@
       <p>With the default suffix, <code>laser up</code> fetches the published wildcard certificate of <code>*.localdev.it</code>, which every browser already trusts, so there is no CA to install and no warning page. With a suffix of your own, <code>laser tls</code> creates a CA and a certificate, and <code>laser trust</code> puts the CA where the platform reads it; <code>laser trust --remove</code> takes it out.</p>
     </details>
     <details>
-      <summary>Does it work with Symfony, WordPress, Laravel Rust or Laravel Go?</summary>
-      <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own. Laravel Rust and Laravel Go projects are identified by their manifest and get a vhost that proxies to the server each project runs, so they share the same names, certificate and dashboard. Any project can also ship its own <code>laserstack-nginx.conf</code>.</p>
+      <summary>Does it work with Symfony, WordPress, Laravel Rust, Laravel Go or Laravel Octane?</summary>
+      <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own. Laravel Rust and Laravel Go projects are identified by their manifest and get a vhost that proxies to the server each project runs, so they share the same names, certificate and dashboard. A Laravel project on PHP 8.6 can opt into Laravel Octane on the bundled FrankenPHP binary with <code>laser use octane</code> and <code>laser octane</code>. Any project can also ship its own <code>laserstack-nginx.conf</code>.</p>
     </details>
     <details>
       <summary>Is there a GUI?</summary>

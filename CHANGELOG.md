@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+### Added
+
+- Laravel Octane with FrankenPHP on PHP 8.6. A Laravel project whose
+  `.laserstack` says `OCTANE=frankenphp` gets an `octane` driver: its own vhost
+  proxies `project.<SUFFIX>` to the Octane server in its PHP 8.6 container
+  (`127.0.0.1:<port>` in the app container, or `php86:<port>` when the project
+  asks for PHP 8.6). `laser use octane` writes the marker and selects PHP 8.6
+  when the project runs on another series; `laser octane` starts
+  `php artisan octane:start --server=frankenphp` in that container. The port is
+  `OCTANE_PORT` of the project `.env` or `.laserstack`, or 8000. Only the 8.6
+  image carries the `frankenphp` binary, so the marker is active on PHP 8.6
+  only; other series stay on php-fpm with a warning. `laser list`, the
+  dashboard, the smoke test and the documentation cover the new driver.
+
 ## [0.19.0] 2026-12-22
 
 ### Added

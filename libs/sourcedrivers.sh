@@ -5,12 +5,17 @@
 # this file, so it has to bring its own copy.
 # shellcheck source=/dev/null
 source libs/phpseries.sh
+# the octane driver reads .laserstack through the same reader as laser
+# shellcheck source=/dev/null
+source libs/laserstack.sh
 # shellcheck disable=SC1091
 source libs/genericDriver.sh
 # shellcheck disable=SC1091
 source libs/laravelrustDriver.sh
 # shellcheck disable=SC1091
 source libs/laravelGoDriver.sh
+# shellcheck disable=SC1091
+source libs/octaneDriver.sh
 # shellcheck disable=SC1091
 source libs/laravelDriver.sh
 # shellcheck disable=SC1091
@@ -47,7 +52,7 @@ function drivers::config_hash() {
 
 function drivers::config() {
     local project_dir=${1}
-    for driver in generic laravelrust laravelgo wordpress laravel symfony ; do
+    for driver in generic laravelrust laravelgo wordpress octane laravel symfony ; do
         driverIdentify="${driver}::identify"
         driverConfig="${driver}::config"
         id=$("$driverIdentify" "$project_dir")
@@ -77,6 +82,7 @@ function drivers::scan_into() {
     phpversion::forget "$projects_dir"
     laravelrust::forget "$projects_dir"
     laravelgo::forget "$projects_dir"
+    octane::forget "$projects_dir"
 }
 
 function drivers::scan_projects() {

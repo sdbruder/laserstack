@@ -189,7 +189,19 @@ curl -I http://rust-app.localdev.it/
 <span class="out">HTTP/1.1 200 OK</span></code></pre>
   <p>Nothing joins the app image: the framework's server stays on your machine and nginx is the front door, with the same name, certificate and dashboard as a PHP project. A second project needs a second port — <code>SERVER_PORT=8001</code> in its <code>.env</code>, or <code>RUST_PORT</code>/<code>GO_PORT</code> in <code>.laserstack</code>. On Linux the server starts with <code>SERVER_HOST=0.0.0.0</code> so the container reaches it.</p>
 
-  <h2 id="production-image">12 · Build a production image from the development image <a class="anchor" href="#production-image" aria-label="Link to this example">#</a></h2>
+  <h2 id="octane">12 · Run Laravel Octane on FrankenPHP (PHP 8.6 only) <a class="anchor" href="#octane" aria-label="Link to this example">#</a></h2>
+  <pre><code>cd ~/src/myapp
+laser use octane       <span class="out"># OCTANE=frankenphp, and PHP_VERSION=8.6 when needed</span>
+laser composer require laravel/octane
+laser artisan octane:install --server=frankenphp
+laser octane           <span class="out"># php artisan octane:start --server=frankenphp</span>
+
+<span class="out"># in another terminal, through the one nginx and its trusted certificate:</span>
+curl -I https://myapp.localdev.it/
+<span class="out">HTTP/2 200</span></code></pre>
+  <p>Only the PHP 8.6 image carries the <code>frankenphp</code> binary. <code>laser use octane</code> writes the marker and selects PHP 8.6 (or removes the project's <code>PHP_VERSION</code> line when the stack already runs 8.6), a new scan gives the project a vhost that proxies its name to the Octane server, and <code>laser octane</code> starts that server in the project's PHP container. The port is <code>OCTANE_PORT</code> of the project <code>.env</code> or <code>.laserstack</code>, or 8000; a second Octane project needs a second port. <code>laser use octane off</code> returns the project to php-fpm. Over HTTPS, trust the proxy in Laravel (<code>172.16.0.0/12</code>) so generated URLs are <code>https</code>.</p>
+
+  <h2 id="production-image">13 · Build a production image from the development image <a class="anchor" href="#production-image" aria-label="Link to this example">#</a></h2>
   <p>Two stages in one Dockerfile: <code>laserstack/app</code> has composer, node and npm and builds the application; <code>laserstack/app-prod</code> has nginx and php-fpm and runs it. Both stages take the same <code>PHP_VERSION</code>, so the runtime is the series that built the code. Put these two files in the application root:</p>
   <pre><code># syntax=docker/dockerfile:1
 # Two stages: the development image builds, the production image runs.

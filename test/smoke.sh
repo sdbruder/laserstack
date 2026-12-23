@@ -106,6 +106,7 @@ cloud_profiles="${SMOKE_CLOUD_PROFILES-s3 gcs azure aws}"
 worker_version="${SMOKE_WORKER_VERSION:-}"
 worker_series="7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6"
 worker_project="laser-smoke-worker"
+octane_project="laser-smoke-octane"
 # the test pulls the images of the version it starts, so a stale image of an
 # older run cannot fail the test. SMOKE_PULL=0 keeps the local images.
 pull_images="${SMOKE_PULL:-1}"
@@ -168,7 +169,7 @@ state() {
 }
 
 cleanup() {
-  rm -rf "$projects_dir/$smoke_project" "$projects_dir/$worker_project"
+  rm -rf "$projects_dir/$smoke_project" "$projects_dir/$worker_project" "$projects_dir/$octane_project"
   if [ -n "${env_backup:-}" ]; then
     cp "$env_backup" .env
     rm -f "$env_backup"
@@ -311,6 +312,40 @@ for version in $versions; do
 
   euid=$(echo "$body" | sed -n 's/.*euid=\([0-9]*\).*/\1/p')
   check "the request runs as the laser user (euid $euid)" "$([ "${euid:-0}" == "1000" ] && echo 0 || echo 1)"
+
+  # Octane with FrankenPHP exists on PHP 8.6 only: the binary is in that image,
+  # and the driver renders a proxy vhost for a Laravel project with
+  # OCTANE=frankenphp. A marker on another series stays on php-fpm.
+  if [ "$version" == "8.6" ]; then
+    frankenphp_out=$("$laser" appexec frankenphp version 2>&1)
+    frankenphp_status=$?
+    check "the 8.6 image carries a working frankenphp (${frankenphp_out%%$'\n'*})" \
+      "$([ "$frankenphp_status" -eq 0 ] && [ -n "$frankenphp_out" ] && echo 0 || echo 1)"
+
+    mkdir -p "$projects_dir/$octane_project/public"
+    printf '#!/usr/bin/env php\n<?php\n' >"$projects_dir/$octane_project/artisan"
+    printf '<?php\n' >"$projects_dir/$octane_project/public/index.php"
+    printf 'OCTANE=frankenphp\n' >"$projects_dir/$octane_project/.laserstack"
+    "$laser" scan >/dev/null 2>&1
+    octane_vhost="config/nginx/http.d/$octane_project.conf"
+    octane_vhost_https="config/nginx/http.d/$octane_project-https.conf"
+    check "laser scan rendered the octane vhost as a proxy to 127.0.0.1:8000" \
+      "$([ -f "$octane_vhost" ] && grep -q 'proxy_pass http://\$octane' "$octane_vhost" && grep -q 'set \$octane 127.0.0.1:8000' "$octane_vhost" && echo 0 || echo 1)"
+    check "the octane vhost has its https twin" \
+      "$([ -f "$octane_vhost_https" ] && echo 0 || echo 1)"
+    check "laser list names the octane backend" \
+      "$("$laser" list 2>/dev/null | grep "$octane_project" | grep -q 'octane frankenphp' && echo 0 || echo 1)"
+
+    printf 'OCTANE=frankenphp\nPHP_VERSION=8.5\n' >"$projects_dir/$octane_project/.laserstack"
+    "$laser" scan >/dev/null 2>&1
+    check "an octane marker on PHP 8.5 falls back to php-fpm" \
+      "$([ -f "$octane_vhost" ] && grep -q 'fastcgi_pass' "$octane_vhost" && ! grep -q 'proxy_pass http://\$octane' "$octane_vhost" && echo 0 || echo 1)"
+
+    rm -rf "$projects_dir/$octane_project"
+    "$laser" scan >/dev/null 2>&1
+    check "the octane vhost is gone with the project" \
+      "$([ ! -f "$octane_vhost" ] && [ ! -f "$octane_vhost_https" ] && echo 0 || echo 1)"
+  fi
 
   check "the run wrote nothing into config/nginx/http.d" \
     "$([ "$httpd_before" == "$(ls config/nginx/http.d)" ] && echo 0 || echo 1)"

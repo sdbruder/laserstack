@@ -50,8 +50,9 @@ Be as small, simple and fast as possible:
 
 ## Limitations
 
-- Currently we support Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and
-  overridable per project nginx config. Those drivers are examples, and
+- Currently we support Laravel, Symfony, WordPress, Laravel Rust, Laravel Go,
+  Laravel Octane on FrankenPHP (PHP 8.6 only) and overridable per project nginx
+  config. Those drivers are examples, and
   [CONTRIBUTING.md](CONTRIBUTING.md) describes how to add one.
 - A suffix of your own needs `/etc/hosts`. The default `localdev.it` resolves
   every name under it to loopback for anyone, so it needs nothing (see
@@ -265,7 +266,9 @@ present in a lower layer. The nightly workflow publishes it with the
 development images, for amd64 and arm64, as `<series>`, `<php version>` and
 `latest` (8.5).
 
-Sizes from `docker images` on arm64, measured on 2026-12-10:
+Sizes from `docker images` on arm64, measured on 2026-12-10; the `8.6` row is
+re-measured on 2026-12-23 with the FrankenPHP binary, which adds about 180 MB to
+that development image and nothing to the production image:
 
 | PHP series | `laserstack/app` | `laserstack/app-prod` | production is |
 | ---------- | ---------------- | --------------------- | ------------- |
@@ -276,7 +279,7 @@ Sizes from `docker images` on arm64, measured on 2026-12-10:
 | `8.3`      | 314 MB           | 86.7 MB               | 3.6× smaller  |
 | `8.4`      | 318 MB           | 89.0 MB               | 3.6× smaller  |
 | `8.5`      | 328 MB           | 99.0 MB               | 3.3× smaller  |
-| `8.6`      | 340 MB           | 99.9 MB               | 3.4× smaller  |
+| `8.6`      | 519 MB           | 99.9 MB               | 5.2× smaller  |
 
 The production image does not have:
 
@@ -485,7 +488,10 @@ profiles that `laser up` activates are the `PROFILES` of `.env` plus the
 `laser use php 8.6`, `laser use redis` and `laser use redis off`, run inside the
 project, write those lines in `.laserstack` and run `laser up -d` plus
 `laser scan`. `laser use php off` removes `PHP_VERSION` from the file and keeps
-`SERVICES`; the project follows `PHP_VERSION` again. A project can name the
+`SERVICES`; the project follows `PHP_VERSION` again. `laser use octane` adds
+`OCTANE=frankenphp` and selects PHP 8.6 (see
+[Laravel Octane with FrankenPHP](#laravel-octane-with-frankenphp-php-86-only)).
+A project can name the
 database engine it needs in `SERVICES` (`mysql` or `mariadb`) and set
 `DB_HOST=mysql` or `DB_HOST=mariadb` in its `.env`; the `db` alias keeps naming
 the default engine of the stack.
@@ -501,12 +507,12 @@ behaves exactly as before.
 
 `laser php`, `laser artisan`, `laser composer`, `laser test`, `laser tinker`,
 `laser shell` and `laser appexec` run in the container of the project you are
-in; `laser list` prints the PHP version, the services and the Rust or Go backend
-of every project. `laser open` opens the project of the current directory in the
-browser of the machine that runs the stack. `node`, `npm` and `yarn` always run
-in the app container: one node for the whole stack. `laser mysql` follows the
-database engine a project declares in `SERVICES`, or the default engine of the
-stack.
+in; `laser list` prints the PHP version, the services and the Rust, Go or Octane
+backend of every project. `laser open` opens the project of the current
+directory in the browser of the machine that runs the stack. `node`, `npm` and
+`yarn` always run in the app container: one node for the whole stack. `laser
+mysql` follows the database engine a project declares in `SERVICES`, or the
+default engine of the stack.
 
 Two things to know: extensions, opcache and xdebug are a property of the version
 and not of the project, and an idle worker costs tens of megabytes. Running
@@ -530,17 +536,18 @@ that a project newly asks for, and stops one that no project asks for any more.
 
 ## Other frameworks support
 
-Laser Stack serves Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and
-any other PHP project.
+Laser Stack serves Laravel, Symfony, WordPress, Laravel Rust, Laravel Go,
+Laravel Octane on FrankenPHP (PHP 8.6 only) and any other PHP project.
 
 A Laravel or Symfony project with a `public/index.php` needs no vhost of its
 own: the multi-project vhost, which the stack renders at every nginx start,
 answers for every name under the suffix, so a directory you add is served on its
-own name at once. **A project that needs a vhost of its own** is one of four
+own name at once. **A project that needs a vhost of its own** is one of five
 things: it ships a `laserstack-nginx.conf`, it is WordPress (its front page is
 the project root, and a vhost rooted at `public/` cannot serve it), it is
-Laravel Rust or Laravel Go (those frameworks run their own HTTP server), or it
-asks for another PHP version in `.laserstack`.
+Laravel Rust or Laravel Go (those frameworks run their own HTTP server), it is
+Laravel Octane on FrankenPHP (its Octane server runs in its PHP container), or
+it asks for another PHP version in `.laserstack`.
 
 The stack scans the projects directory at every nginx start, before nginx reads
 its vhosts: `laser up -d` alone serves all of them. `laser scan` runs the same
@@ -556,6 +563,7 @@ recognises it writes the vhost of that project.
 | `wordpress` | a `wp-config.php` (or `-sample.php`) | its own vhost, rooted at the project |
 | `laravel-rust` | a `Cargo.toml` that depends on `laravel-rust` | its own vhost, a reverse proxy to the server the project runs |
 | `laravel-go` | a `go.mod` that requires `go.laravel.com` | its own vhost, a reverse proxy to the server the project runs |
+| `octane` | a Laravel project with `OCTANE=frankenphp` in `.laserstack`, on PHP 8.6 | its own vhost, a reverse proxy to the Octane server in its PHP container |
 | `generic` | a `laserstack-nginx.conf` | its own vhost: that file, copied |
 
 ### Laravel Rust and Laravel Go
@@ -592,6 +600,48 @@ describes (`middleware.trust_proxies` in `src/app.rs` for Rust, `m.Proxies` in
 You can still ship a `laserstack-nginx.conf` in the project: it wins, as it does
 for every other driver.
 
+### Laravel Octane with FrankenPHP (PHP 8.6 only)
+
+A Laravel project can run on [Laravel Octane](https://laravel.com/docs/octane)
+with FrankenPHP in worker mode, so the framework boots once per worker. The
+stack supports this on **PHP 8.6 only**: the `frankenphp` binary ships in
+`laserstack/app:8.6` and no other image, because the static binary embeds
+PHP 8.6. On another PHP series the marker switches nothing and the project
+stays on php-fpm, with a warning during the scan.
+
+Enable the option first, so the composer and artisan commands run in the PHP 8.6
+container with the FrankenPHP binary, and then install Octane:
+
+```
+laser use octane
+laser composer require laravel/octane
+laser artisan octane:install --server=frankenphp
+laser octane
+```
+
+`laser use octane` writes `OCTANE=frankenphp` in `.laserstack` and selects PHP
+8.6 (a `PHP_VERSION=8.6` line, or nothing when the stack already runs 8.6). The
+scan then gives the project its own vhost, a reverse proxy to its Octane server.
+`laser octane` starts `php artisan octane:start --server=frankenphp` in the PHP
+container of the project and stays in the foreground; stop it with Ctrl+C.
+`laser use octane off` removes the marker and the next scan returns the project
+to php-fpm.
+
+The server listens on `OCTANE_PORT` of the project `.env` or `.laserstack`, or
+8000. Two Octane projects at the same time need two ports (Octane moves its
+admin port with the server port, so 8000 and 8001 get 2019 and 2020). As with
+Laravel Rust and Laravel Go, the front door is still nginx: it terminates TLS
+and proxies `project.<SUFFIX>` to the Octane server. Over `HTTPS=on`, make
+Laravel trust the nginx proxy (the stack network, `172.16.0.0/12`, for example
+with `$middleware->trustProxies(at: ['172.16.0.0/12']);`) or every URL the
+application builds is `http://`.
+
+Octane keeps application state in memory between requests: a package that
+keeps state in globals or statics can leak between requests. Use
+`laser artisan octane:reload` after a deploy while the server runs, or restart
+it with Ctrl+C and `laser octane`. Sessions, cache and locks still belong in
+Redis, Valkey or the database.
+
 A project of no driver is served by the multi-project vhost when it has a
 `public/index.php`. Two ways to give one project a vhost of its own:
 
@@ -614,8 +664,8 @@ the cleanup.
 
 With `HTTPS=on`, the multi-project vhost serves the projects that have a
 `public/index.php` on 443, and nothing else: a project served from the root of the
-project needs its own block on 443. The wordpress, laravel-rust and laravel-go
-drivers write one, so the scan is enough for all three; a vhost you write by hand
+project needs its own block on 443. The wordpress, laravel-rust, laravel-go and
+octane drivers write one, so the scan is enough for all four; a vhost you write by hand
 needs one too —
 same `server` block, with `listen 443 ssl;` and
 

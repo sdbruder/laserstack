@@ -258,6 +258,7 @@ function lasercommands() {
   echo "  dockerhelp         List docker-compose and laser commands"
   echo "  help               List laser commands"
   echo "  mysql              Execute mysql in the database container"
+  echo "  octane             Start Laravel Octane on FrankenPHP (PHP 8.6)"
   echo "  psql               Execute psql"
   echo "  scan               Scan projects for nginx configs (every nginx start does)"
   echo "  node               Execute node"
@@ -306,15 +307,19 @@ function list() {
   # one line per servable project: its URL and what serves it. A Laravel Rust
   # project answers through the server it runs itself, on the port the marker
   # of the project states, see libs/laravelrustDriver.sh.
-  local project version port services
+  local project version port services octane
   cd "$projects_dir" || return 1
   for project in *; do
     [ -d "$project" ] || continue
     if [ -n "$(ls "$project/public"/*.php 2>/dev/null)" ]; then
       version=$(laserstack::get "$project" PHP_VERSION)
       services=$(laserstack::services "$project" | tr '\n' ',' | sed 's/,$//')
-      printf 'http://%s.%s  php %s%s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}" \
-        "${services:+  services $services}"
+      octane=
+      if octane::active "$project" 2>/dev/null; then
+        octane="  octane frankenphp, server on :$(octane::port "$project")"
+      fi
+      printf 'http://%s.%s  php %s%s%s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}" \
+        "${services:+  services $services}" "$octane"
     elif [ "$(laravelrust::identify "$project")" == "ok" ]; then
       port=$(laravelrust::port "$project")
       printf 'http://%s.%s  laravel-rust, server on :%s\n' "$project" "$SUFFIX" "$port"
@@ -340,7 +345,42 @@ function use() {
     error_message "USE: give a service (redis, mysql, postgres, ...) or: use php 8.5"
     return 1
   fi
-  if [ "$engine" == "php" ]; then
+  if [ "$engine" == "octane" ]; then
+    case "$version" in
+    "" | on | add | frankenphp) action=add ;;
+    off | remove | del)
+      action=remove
+      starts=0
+      ;;
+    *)
+      error_message "USE: use octane, or octane off"
+      return 1
+      ;;
+    esac
+    if [ ! -f "$projects_dir/$project/artisan" ] || [ ! -f "$projects_dir/$project/public/index.php" ]; then
+      error_message "USE: $project is not a Laravel project (artisan and public/index.php are needed)"
+      return 1
+    fi
+    if [ "$action" == "add" ]; then
+      # Octane with FrankenPHP runs on PHP 8.6 only: the image of that series is
+      # the one that carries the FrankenPHP binary.
+      current=$(laserstack::get "$projects_dir/$project" PHP_VERSION)
+      current=${current:-$PHP_VERSION}
+      if [ "$current" != "8.6" ]; then
+        if [ "$PHP_VERSION" == "8.6" ]; then
+          laserstack::set "$projects_dir/$project" PHP_VERSION ""
+        else
+          laserstack::set "$projects_dir/$project" PHP_VERSION "8.6"
+        fi
+        echo "USE: $project asks for PHP 8.6 (Octane with FrankenPHP runs on 8.6 only)"
+      fi
+      laserstack::set "$projects_dir/$project" OCTANE frankenphp
+      echo "USE: $project uses Laravel Octane with FrankenPHP, .laserstack written"
+    else
+      laserstack::set "$projects_dir/$project" OCTANE ""
+      echo "USE: $project no longer asks for Octane in .laserstack"
+    fi
+  elif [ "$engine" == "php" ]; then
     if [ -z "$version" ] || [ "$version" == "off" ] || [ "$version" == "default" ]; then
       laserstack::set "$projects_dir/$project" PHP_VERSION ""
       echo "USE: $project follows the PHP version of the stack again ($PHP_VERSION)"
@@ -401,6 +441,35 @@ function use() {
   if [ "$engine" == "php" ] && [ "$starts" == "1" ]; then
     echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpservice "$project")"
   fi
+  if [ "$engine" == "octane" ] && [ "$action" == "add" ]; then
+    echo "USE: start the server from the project: laser octane"
+  fi
+}
+
+function octane() {
+  # Start Laravel Octane with FrankenPHP in the PHP container of the project.
+  # The server stays in the foreground, like laravel serve; nginx of the app
+  # container proxies the project name to it (see libs/octaneDriver.sh).
+  local project folder version service port
+  project=$(whichproject)
+  if [ -z "$project" ]; then
+    error_message "OCTANE: run this inside a project of $projects_dir"
+    return 1
+  fi
+  folder="$projects_dir/$project"
+  if [ "$(laserstack::get "$folder" OCTANE)" != "frankenphp" ]; then
+    error_message "OCTANE: $project does not ask for Octane: run laser use octane first"
+    return 1
+  fi
+  version=$(laserstack::get "$folder" PHP_VERSION)
+  version=${version:-$PHP_VERSION}
+  if [ "$version" != "8.6" ]; then
+    error_message "OCTANE: $project runs on PHP $version; Octane with FrankenPHP runs on PHP 8.6 only (laser use php 8.6)"
+    return 1
+  fi
+  service=$(phpservice "$project")
+  port=$(octane::port "$folder")
+  dc exec --workdir "/var/www/$project" "$service" php artisan octane:start --server=frankenphp --host=0.0.0.0 --port="$port" "$@"
 }
 
 # Opens a URL in the browser of the machine that runs the stack. The browser
@@ -1066,6 +1135,8 @@ source ./libs/laserstack.sh
 source ./libs/laravelrustDriver.sh
 # shellcheck source=/dev/null
 source ./libs/laravelGoDriver.sh
+# shellcheck source=/dev/null
+source ./libs/octaneDriver.sh
 
 # shellcheck source=/dev/null
 source ./env.example
@@ -1153,6 +1224,9 @@ dashboard)
   ;;
 open)
   opencmd "$@"
+  ;;
+octane)
+  octane "$@"
   ;;
 scan)
   scan "$@"
