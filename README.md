@@ -630,12 +630,16 @@ laser artisan octane:install --server=frankenphp
 (a `PHP_VERSION=8.6` line, or nothing when the stack already runs 8.6), and the
 stack adds the `octane` profile, so `laser up` starts the `octane` container.
 `laser composer` stays in the standard app or `php86` container of the project;
-`laser artisan`, `laser php`, `laser tinker` and `laser test` for an Octane
-project run in the `octane` container, whose embedded PHP 8.6 is the runtime of
-the server and whose PID namespace lets `octane:reload` reach the server. So
+`laser artisan`, `laser php` and `laser tinker` for an Octane project run in the
+`octane` container, whose embedded PHP 8.6 is the runtime of the server and
+whose PID namespace lets `octane:reload` reach the server. So
 `octane:install --server=frankenphp` finds the binary and does not download a
-second one into the project. `laser shell` and `laser appexec` still use the
-standard container with its tools.
+second one into the project. `laser test` (and `laser artisan test`) runs in the
+standard container: Collision's `TestCommand` spawns
+`PHP_BINARY vendor/phpunit/phpunit/phpunit`, and `PHP_BINARY` in the octane image
+is `frankenphp`, which runs PHP only through its `php-cli` subcommand. `laser
+composer`, `laser shell` and `laser appexec` also keep the standard container
+with its tools.
 
 There is no server command to run. `config/octane/start.sh` is the command of
 the `octane` container: it keeps `php artisan octane:start --server=frankenphp`

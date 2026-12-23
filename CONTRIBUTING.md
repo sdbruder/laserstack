@@ -111,10 +111,12 @@ command and mounts `config` and `libs`; the `octane` profile is emitted by
 `laserstack::profiles` for a PHP 8.6 project with the marker. `laser use octane`
 is the user entry point: `laser up` starts the container and waits for the
 servers, and there is no server command. `phpservice` returns `octane` for an
-active Octane project (so `artisan`, `php`, `tinker` and `test` run in the
-container of the runtime and `octane:reload` reaches the PID namespace of the
-server), while `phpcontainer` keeps `app` or the `php86` worker for `composer`,
-`shell` and `appexec`. `test/smoke.sh` checks the vhost and that the app image
+active Octane project (so `artisan`, `php` and `tinker` run in the container of
+the runtime and `octane:reload` reaches the PID namespace of the server), while
+`phpcontainer` keeps `app` or the `php86` worker for `test`/`artisan test`
+(Collision spawns `PHP_BINARY`, and the octane image's `PHP_BINARY` is
+`frankenphp`, which needs the `php-cli` subcommand), `composer`, `shell` and
+`appexec`. `test/smoke.sh` checks the vhost and that the app image
 stays free of `frankenphp`; the image repository has `octane/smoke.sh`.
 
 ## Add a PHP version

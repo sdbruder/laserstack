@@ -19,11 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps `php artisan octane:start --server=frankenphp` running for every marked
   project, starts it when `laravel/octane` is installed, restarts it after a
   crash or a port change, and stops it when the marker goes; its log is
-  `laser logs octane`. `laser artisan`, `laser php`, `laser tinker` and
-  `laser test` run in the `octane` container for an active project (its `php`
-  is a wrapper around `frankenphp php-cli`, and `octane:reload` needs its PID
-  namespace); `laser composer`, `laser shell` and `laser appexec` keep the
-  standard app or `php86` container. `laser up` starts the container and waits
+  `laser logs octane`. `laser artisan`, `laser php` and `laser tinker` run in
+  the `octane` container for an active project (its `php` is a wrapper around
+  `frankenphp php-cli`, and `octane:reload` needs its PID namespace); `laser
+  test` and `laser artisan test` run in the standard app or `php86` container,
+  because Collision's `TestCommand` spawns `PHP_BINARY vendor/bin/phpunit/phpunit`
+  and `PHP_BINARY` in the octane image is `frankenphp`, which only runs PHP with
+  the `php-cli` subcommand. `laser composer`, `laser shell` and `laser appexec`
+  also keep the standard container. `laser up` starts the container and waits
   until each server listens, so there is no server command; a stale host vhost
   after a manual `.laserstack` edit is detected and rescanned. `laser use octane`
   writes the marker and selects PHP 8.6 when the project runs on another series;

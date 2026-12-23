@@ -621,7 +621,17 @@ function stats() {
 function artisan() {
   project=$1
   shift
-  dc exec --workdir "/var/www/$project" "$(phpservice "$project")" php artisan "$@"
+  local service
+  # `artisan test` runs Collision's TestCommand, which spawns
+  # PHP_BINARY vendor/phpunit/phpunit/phpunit. In the octane image PHP_BINARY is
+  # frankenphp itself, which only runs PHP with the `php-cli` subcommand, so
+  # tests use the standard PHP of the project (`laser test` does the same).
+  if [ "${1:-}" == "test" ]; then
+    service=$(phpcontainer "$project")
+  else
+    service=$(phpservice "$project")
+  fi
+  dc exec --workdir "/var/www/$project" "$service" php artisan "$@"
 }
 
 function composer() {
@@ -1118,7 +1128,11 @@ function tinker() {
 function dotest() {
   project=$1
   shift
-  dc exec --workdir "/var/www/$project" "$(phpservice "$project")" php artisan test "$@"
+  # Collision's TestCommand spawns PHP_BINARY vendor/phpunit/phpunit/phpunit:
+  # the standard container has an Alpine php there, while PHP_BINARY of the
+  # octane image is frankenphp (it needs the php-cli subcommand for PHP), so
+  # tests run in the standard PHP container of the project.
+  dc exec --workdir "/var/www/$project" "$(phpcontainer "$project")" php artisan test "$@"
 }
 
 function share() {
