@@ -1,10 +1,10 @@
 #!/bin/bash
 
 # The vhost of a Laravel Octane project that runs on FrankenPHP. Octane keeps
-# the application in memory: the project starts its own server with
-# `php artisan octane:start --server=frankenphp` inside the PHP container of
-# the project (`laser octane`), and the nginx of the app container, which stays
-# the front door, proxies every request to it.
+# the application in memory: the Octane supervisor of the PHP 8.6 container
+# (`config/octane/start.sh`, started by `laser up`) runs
+# `php artisan octane:start --server=frankenphp` for the project, and the nginx
+# of the app container, which stays the front door, proxies every request to it.
 #
 # The server listens on OCTANE_PORT of the project .laserstack, then .env, then
 # 8000. FrankenPHP is in the PHP 8.6 image only, so the marker is active only
@@ -65,6 +65,20 @@ function octane::port() {
   echo "$port"
 }
 
+# The address of the Octane server of a project as nginx of the app container
+# reaches it: the app container itself when the project runs on the version of
+# the stack, otherwise its PHP worker over the docker network.
+function octane::upstream() {
+  local project_path=${1} version port
+  version=$(octane::version "$project_path")
+  port=$(octane::port "$project_path")
+  if [ "$version" == "${PHP_VERSION:-}" ]; then
+    echo "127.0.0.1:$port"
+  else
+    echo "$(phpservice_name "$version"):$port"
+  fi
+}
+
 function octane::config() {
   local project_path=${1:-.} project dir templates rendered https_rendered version port upstream
   project=$(basename "$project_path")
@@ -94,14 +108,11 @@ function octane::config() {
   fi
 
   port=$(octane::port "$project_path")
-  if [ "$version" == "${PHP_VERSION:-}" ]; then
-    # the Octane server runs in the app container, where nginx also runs
-    upstream="127.0.0.1:$port"
-  else
+  upstream=$(octane::upstream "$project_path")
+  if [ "$version" != "${PHP_VERSION:-}" ]; then
     # the project asks for its own PHP 8.6 container. The name is resolved at
     # request time: a worker that is not up fails this project with a 502
     # instead of keeping nginx from starting.
-    upstream="$(phpservice_name "$version"):$port"
     case ",${PROFILES:-}," in
     *",$(phpservice_name "$version"),"*) ;;
     *)
@@ -164,6 +175,12 @@ function octane::forget() {
     project=${project%%:*}
     if [ ! -d "$projects_dir/$project" ]; then
       echoerr "SCAN: $project is gone, its vhost goes with it"
+      rm -f "$file"
+    elif ! octane::active "$projects_dir/$project"; then
+      # the marker went, the project moved to another PHP version or the
+      # project now ships its own nginx config: the vhost is not its own any
+      # more, and the multi-project, phpversion or generic one takes over
+      echoerr "SCAN: $project no longer serves Octane, its vhost goes with it"
       rm -f "$file"
     fi
   done

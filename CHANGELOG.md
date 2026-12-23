@@ -12,12 +12,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `.laserstack` says `OCTANE=frankenphp` gets an `octane` driver: its own vhost
   proxies `project.<SUFFIX>` to the Octane server in its PHP 8.6 container
   (`127.0.0.1:<port>` in the app container, or `php86:<port>` when the project
-  asks for PHP 8.6). `laser use octane` writes the marker and selects PHP 8.6
-  when the project runs on another series; `laser octane` starts
-  `php artisan octane:start --server=frankenphp` in that container. The port is
-  `OCTANE_PORT` of the project `.env` or `.laserstack`, or 8000. Only the 8.6
-  image carries the `frankenphp` binary, so the marker is active on PHP 8.6
-  only; other series stay on php-fpm with a warning. `laser list`, the
+  asks for PHP 8.6). A supervisor program (`config/octane/start.sh`) under
+  supervisord in the PHP 8.6 container keeps
+  `php artisan octane:start --server=frankenphp` running for every marked
+  project, starts it when `laravel/octane` is installed, restarts it after a
+  crash and stops it when the marker goes. `laser up` starts the program and
+  waits until each server listens, so there is no server command to run; a
+  stale host vhost after a manual `.laserstack` edit is detected and rescanned.
+  `laser use octane` writes the marker and selects PHP 8.6 when the project
+  runs on another series; `laser use octane off` returns it to php-fpm. The
+  port is `OCTANE_PORT` of the project `.env` or `.laserstack`, or 8000. Only
+  the 8.6 image carries the `frankenphp` binary, so the marker is active on
+  PHP 8.6 only; other series stay on php-fpm with a warning. `laser list`, the
   dashboard, the smoke test and the documentation cover the new driver.
 
 ## [0.19.0] 2026-12-22

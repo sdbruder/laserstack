@@ -364,7 +364,7 @@
         <div class="row mock-foot"><span>nginx → Octane :8000</span></div>
       </div>
       <h3>Laravel Octane</h3>
-      <p>On <strong>PHP 8.6 only</strong>, <code>laser use octane</code> and <code>laser octane</code> run Laravel Octane on the bundled FrankenPHP binary. The vhost proxies the project name to the server in its PHP container.</p>
+      <p>On <strong>PHP 8.6 only</strong>, <code>laser use octane</code> marks the project and <code>laser up</code> keeps Laravel Octane running on the bundled FrankenPHP binary; there is no server command to start. The vhost proxies the project name to the server in its PHP container.</p>
     </article>
   </div>
   <p class="section-lede" style="margin-top:1.4rem">A PHP project gets one vhost for <code>project.SUFFIX</code>, serving its <code>public/</code> directory. A project that needs something else ships a <code>laserstack-nginx.conf</code> in its root and the generic driver installs it. Nothing is generated into your checkout.</p>
@@ -448,7 +448,7 @@
     </details>
     <details>
       <summary>Does it work with Symfony, WordPress, Laravel Rust, Laravel Go or Laravel Octane?</summary>
-      <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own. Laravel Rust and Laravel Go projects are identified by their manifest and get a vhost that proxies to the server each project runs, so they share the same names, certificate and dashboard. A Laravel project on PHP 8.6 can opt into Laravel Octane on the bundled FrankenPHP binary with <code>laser use octane</code> and <code>laser octane</code>. Any project can also ship its own <code>laserstack-nginx.conf</code>.</p>
+      <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own. Laravel Rust and Laravel Go projects are identified by their manifest and get a vhost that proxies to the server each project runs, so they share the same names, certificate and dashboard. A Laravel project on PHP 8.6 can opt into Laravel Octane on the bundled FrankenPHP binary with <code>laser use octane</code>; the PHP 8.6 container keeps the server running, so <code>laser up</code> is enough. Any project can also ship its own <code>laserstack-nginx.conf</code>.</p>
     </details>
     <details>
       <summary>Is there a GUI?</summary>

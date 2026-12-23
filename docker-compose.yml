@@ -60,8 +60,9 @@ services:
       - ./config/my.cnf:/etc/my.cnf.d/laserstack.cnf:cached
     networks:
       - laser
-  # One worker per PHP version: the image of the app container with only
-  # php-fpm running. A project states the version it needs in .laserstack,
+  # One worker per PHP version: the image of the app container with php-fpm
+  # running (php86 also runs the Octane supervisor under supervisord). A
+  # project states the version it needs in .laserstack,
   # laser scan renders the vhost of that project, and the nginx of the app
   # container sends its .php requests here. The profile starts a worker, so a
   # version that no project asks for never runs: PROFILES=mysql,php85.
@@ -175,15 +176,22 @@ services:
       - php85
   php86:
     image: "laserstack/app:8.6"
-    command: /bin/bash -c "mkdir -p /var/run/php && php-fpm86 --nodaemonize --fpm-config /etc/php86/php-fpm.conf"
+    # supervisord runs php-fpm and the Octane runner of this worker: the same
+    # image as the app container, so it carries the FrankenPHP binary. A project
+    # with OCTANE=frankenphp on another stack version gets its Octane server
+    # here without any command of its own.
+    command: /bin/bash -c "exec supervisord --nodaemon --configuration /etc/supervisord.conf"
     working_dir: /var/www
     environment: *php-environment
     tty: true
     volumes:
       - ${PROJECTS_DIRECTORY}:/var/www:cached
+      - ./config/supervisord.8.6/worker.conf:/etc/supervisord.conf:cached
       - ./config/php86/php.ini:/etc/php86/php.ini:cached
       - ./config/php86/php-fpm.conf:/etc/php86/php-fpm.conf:cached
       - ./config/php-fpm-worker:/etc/php86/php-fpm.d:cached
+      - ./config:/opt/laserstack/config:ro
+      - ./libs:/opt/laserstack/libs:ro
     networks:
       - laser
     profiles:

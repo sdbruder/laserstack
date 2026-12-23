@@ -33,7 +33,7 @@ function phpversion::config() {
 
   # an Octane project has a vhost of its own from its driver, which proxies to
   # the Octane server in this PHP container. The marker still selects the
-  # container of laser php, laser artisan and laser octane.
+  # container of laser php and laser artisan.
   if declare -F octane::active >/dev/null 2>&1 && octane::active "$project_path"; then
     phpversion::remove "$rendered" "$https_rendered"
     return 0

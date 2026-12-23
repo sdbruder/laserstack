@@ -106,9 +106,12 @@ The `octane` driver is active for a Laravel project with `OCTANE=frankenphp` on
 PHP 8.6 only: the FrankenPHP binary is in `laserstack_app/8.6/Dockerfile` and
 no other image. Its two templates are
 `config/nginx/http.d/octaneProxyVhost.conf.template` and
-`octaneProxyVhostHttps.conf.template`. `laser use octane` and `laser octane`
-are the user entry points, and `test/smoke.sh` checks the vhost and the binary
-at 8.6.
+`octaneProxyVhostHttps.conf.template`. `laser use octane` is the user entry point:
+the Octane supervisor `config/octane/start.sh` runs under supervisord in the PHP
+8.6 container (the app container on an 8.6 stack, `config/supervisord.8.6/worker.conf`
+in the `php86` worker), so `laser up` starts and waits for the servers and there
+is no server command. `test/smoke.sh` checks the vhost, the Octane program and
+the binary at 8.6.
 
 ## Add a PHP version
 
@@ -412,7 +415,8 @@ declarations with the `PROFILES` of `.env` (`libs/laserstack.sh`,
 `refresh_profiles` in `laser`), and a database engine that is not the default
 gets its own host port through the generated compose override. One worker
 container per version in use then serves the projects that ask for it: the same
-published image with only php-fpm running, no nginx, no published port. The front
+published image with php-fpm running, no nginx, no published port; the `php86`
+worker also runs the Octane supervisor. The front
 door does not move — the `app` container keeps port 80/443, TLS, the dashboard,
 `/etc/hosts` and the vhosts — so `laser tls`, `laser share` and a project without
 a marker are untouched. `laser php`, `laser artisan`, `laser composer`,

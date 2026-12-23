@@ -497,7 +497,8 @@ database engine it needs in `SERVICES` (`mysql` or `mariadb`) and set
 the default engine of the stack.
 
 A worker profile starts one container for that version: the same image with
-only php-fpm running, no nginx, no published port. `laser scan` renders one
+php-fpm running, no nginx, no published port; the `php86` worker also runs the
+Octane supervisor of `OCTANE=frankenphp` projects. `laser scan` renders one
 nginx vhost per project that asks for a version, and the nginx of the app
 container sends the `.php` requests of that project to the worker. Everything
 else stays where it is: one container publishes port 80 and 443, terminates TLS,
@@ -616,16 +617,26 @@ container with the FrankenPHP binary, and then install Octane:
 laser use octane
 laser composer require laravel/octane
 laser artisan octane:install --server=frankenphp
-laser octane
 ```
 
-`laser use octane` writes `OCTANE=frankenphp` in `.laserstack` and selects PHP
-8.6 (a `PHP_VERSION=8.6` line, or nothing when the stack already runs 8.6). The
-scan then gives the project its own vhost, a reverse proxy to its Octane server.
-`laser octane` starts `php artisan octane:start --server=frankenphp` in the PHP
-container of the project and stays in the foreground; stop it with Ctrl+C.
-`laser use octane off` removes the marker and the next scan returns the project
-to php-fpm.
+There is no server command to run. `laser use octane` writes
+`OCTANE=frankenphp` in `.laserstack` and selects PHP 8.6 (a `PHP_VERSION=8.6`
+line, or nothing when the stack already runs 8.6). The PHP 8.6 container runs a
+small Octane supervisor under supervisord (`config/octane/start.sh`), started by
+`laser up`: in the app container when the stack is PHP 8.6, in the `php86`
+worker when a project asks for 8.6 on another stack. It keeps
+`php artisan octane:start --server=frankenphp` running for every project whose
+`.laserstack` says `OCTANE=frankenphp`, starts it as soon as
+`laravel/octane` is installed, and restarts it after a crash or a port change.
+The scan gives the project its own vhost, a reverse proxy to that server.
+
+`laser up` starts everything and waits until each Octane server listens before
+it returns, so one `laser up` is enough after a restart or a marker change. A
+manual `.laserstack` edit that leaves an old host vhost is detected and the
+scan runs again. `laser use octane off` removes the marker; the supervisor stops
+the server and the project returns to php-fpm. If the package is not installed
+yet, the marker is already written and the server starts by itself when
+`laser composer require laravel/octane` finishes.
 
 The server listens on `OCTANE_PORT` of the project `.env` or `.laserstack`, or
 8000. Two Octane projects at the same time need two ports (Octane moves its
@@ -638,9 +649,9 @@ application builds is `http://`.
 
 Octane keeps application state in memory between requests: a package that
 keeps state in globals or statics can leak between requests. Use
-`laser artisan octane:reload` after a deploy while the server runs, or restart
-it with Ctrl+C and `laser octane`. Sessions, cache and locks still belong in
-Redis, Valkey or the database.
+`laser artisan octane:reload` after a deploy while the server runs; a `.env`
+change that needs a new process takes `laser down` and `laser up`. Sessions,
+cache and locks still belong in Redis, Valkey or the database.
 
 A project of no driver is served by the multi-project vhost when it has a
 `public/index.php`. Two ways to give one project a vhost of its own:

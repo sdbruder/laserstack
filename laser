@@ -190,6 +190,104 @@ function stop_leftover_profiles() {
   done
 }
 
+# True when the host vhosts of config/nginx/http.d do not shadow the vhosts the
+# container scan renders in /etc/nginx/sites-enabled. The mounted directory is
+# included first by nginx, so a host vhost left by an earlier state (php-fpm
+# before the marker, another port, a removed Octane marker) wins over the
+# current one. A stale Octane-related vhost means the whole scan runs again.
+function octane_vhosts_current() {
+  local file first project folder upstream
+  # every active Octane project needs its host vhost with the current upstream
+  for folder in "$projects_dir"/*; do
+    [ -d "$folder" ] || continue
+    octane::active "$folder" 2>/dev/null || continue
+    project=$(basename "$folder")
+    upstream=$(octane::upstream "$folder")
+    for file in "config/nginx/http.d/$project.conf" "config/nginx/http.d/$project-https.conf"; do
+      case "$file" in
+      *-https.conf)
+        if [ "${HTTPS:-on}" != "on" ]; then
+          [ -f "$file" ] && { echo "OCTANE: $project keeps an old https vhost in config/nginx/http.d, refreshing the scan"; return 1; }
+          continue
+        fi
+        ;;
+      esac
+      if [ ! -f "$file" ]; then
+        echo "OCTANE: $project has no vhost in config/nginx/http.d yet, refreshing the scan"
+        return 1
+      fi
+      read -r first <"$file" || true
+      case "$first" in
+      "# rendered by laser scan, octane for "*) ;;
+      *)
+        echo "OCTANE: $project has an older vhost in config/nginx/http.d, refreshing the scan"
+        return 1
+        ;;
+      esac
+      if ! grep -q "set \\\$octane $upstream;" "$file"; then
+        echo "OCTANE: $project points to an older server in config/nginx/http.d, refreshing the scan"
+        return 1
+      fi
+    done
+  done
+  # an Octane vhost of a project that no longer asks for it is stale too
+  for file in config/nginx/http.d/*.conf; do
+    [ -f "$file" ] || continue
+    read -r first <"$file" || true
+    case "$first" in
+    "# rendered by laser scan, octane for "*) ;;
+    *) continue ;;
+    esac
+    project=$(basename "$file" .conf)
+    project=${project%-https}
+    folder="$projects_dir/$project"
+    if ! octane::active "$folder" 2>/dev/null; then
+      echo "OCTANE: $project keeps an old Octane vhost in config/nginx/http.d, refreshing the scan"
+      return 1
+    fi
+  done
+  return 0
+}
+
+function octane_ready() {
+  # Wait until the Octane servers of the projects that run on this stack listen
+  # in their PHP container. The octane program of the container starts them
+  # after it reads /var/www, a second or two after `laser up`; returning while
+  # they boot would make the first page load a 502. A project whose
+  # laravel/octane is not installed yet has no server to wait for.
+  local folder project version service port try ready
+  for folder in "$projects_dir"/*; do
+    [ -d "$folder" ] || continue
+    [ -f "$folder/vendor/laravel/octane/composer.json" ] || continue
+    octane::active "$folder" 2>/dev/null || continue
+    project=$(basename "$folder")
+    version=$(octane::version "$folder")
+    if [ "$version" == "$PHP_VERSION" ]; then
+      service=app
+    else
+      service=$(phpservice_name "$version")
+    fi
+    [ -n "$(dc ps -q "$service" 2>/dev/null)" ] || continue
+    port=$(octane::port "$folder")
+    ready=0
+    for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+      if dc exec -T -e "OCTANE_PROBE_PORT=$port" "$service" php -r 'exit(@fsockopen("127.0.0.1", getenv("OCTANE_PROBE_PORT")) ? 0 : 1);' >/dev/null 2>&1; then
+        ready=1
+        break
+      fi
+      if [ "$try" == "1" ]; then
+        echo "OCTANE: waiting for $project on :$port (the container starts it with the stack)"
+      fi
+      sleep 1
+    done
+    if [ "$ready" == "1" ]; then
+      [ "$try" -gt 1 ] && echo "OCTANE: $project answers on :$port"
+    else
+      warning_message "OCTANE: $project is still not listening on :$port; check: laser logs $service"
+    fi
+  done
+}
+
 function up() {
   # A service argument starts a part of the stack, not the stack: no dashboard
   # for `laser up db`. Flags say nothing about the dashboard.
@@ -240,6 +338,27 @@ function up() {
     fi
   fi
 
+  # An app container created before the Octane program existed runs a
+  # supervisord that does not know it: one restart hands it the new config of
+  # the mounted file. The php86 worker is recreated by compose itself when its
+  # command and mounts changed.
+  if [ "$PHP_VERSION" == "8.6" ] && [ -n "$(dc ps -q app)" ]; then
+    if ! dc exec -T app supervisorctl status octane 2>/dev/null | grep -q '^octane'; then
+      echo "OCTANE: this app container predates the Octane program, restarting it"
+      dc restart app >/dev/null
+    fi
+  fi
+
+  # A manual edit of .laserstack or a stack version change can leave an old
+  # host vhost that nginx includes before the vhosts of the container scan.
+  # Refresh the host scan when an Octane vhost is stale, so `laser up` alone
+  # serves the project as it is now.
+  if [ -n "$(stackisup)" ] && ! octane_vhosts_current; then
+    scan
+  fi
+
+  octane_ready
+
   # The dashboard is the front page of the stack: open it once the containers
   # are up. `laser use` suppresses it, its own call starts the stack as a step.
   if [ "$opens_dashboard" == "1" ] && [ -z "${LASER_UP_NO_DASHBOARD:-}" ] && [ -n "$(dc ps -q app)" ]; then
@@ -258,7 +377,6 @@ function lasercommands() {
   echo "  dockerhelp         List docker-compose and laser commands"
   echo "  help               List laser commands"
   echo "  mysql              Execute mysql in the database container"
-  echo "  octane             Start Laravel Octane on FrankenPHP (PHP 8.6)"
   echo "  psql               Execute psql"
   echo "  scan               Scan projects for nginx configs (every nginx start does)"
   echo "  node               Execute node"
@@ -363,15 +481,17 @@ function use() {
     fi
     if [ "$action" == "add" ]; then
       # Octane with FrankenPHP runs on PHP 8.6 only: the image of that series is
-      # the one that carries the FrankenPHP binary.
+      # the one that carries the FrankenPHP binary. A project that already asks
+      # for another series follows 8.6; on a stack that is 8.6 the redundant
+      # PHP_VERSION line goes and the project follows the stack.
       current=$(laserstack::get "$projects_dir/$project" PHP_VERSION)
-      current=${current:-$PHP_VERSION}
-      if [ "$current" != "8.6" ]; then
-        if [ "$PHP_VERSION" == "8.6" ]; then
+      if [ "$PHP_VERSION" == "8.6" ]; then
+        if [ -n "$current" ]; then
           laserstack::set "$projects_dir/$project" PHP_VERSION ""
-        else
-          laserstack::set "$projects_dir/$project" PHP_VERSION "8.6"
+          echo "USE: $project follows the PHP 8.6 of the stack"
         fi
+      elif [ "${current:-}" != "8.6" ]; then
+        laserstack::set "$projects_dir/$project" PHP_VERSION "8.6"
         echo "USE: $project asks for PHP 8.6 (Octane with FrankenPHP runs on 8.6 only)"
       fi
       laserstack::set "$projects_dir/$project" OCTANE frankenphp
@@ -442,34 +562,8 @@ function use() {
     echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpservice "$project")"
   fi
   if [ "$engine" == "octane" ] && [ "$action" == "add" ]; then
-    echo "USE: start the server from the project: laser octane"
+    echo "USE: the container $(phpservice "$project") runs the Octane server automatically; install Octane in it: laser composer require laravel/octane && laser artisan octane:install --server=frankenphp"
   fi
-}
-
-function octane() {
-  # Start Laravel Octane with FrankenPHP in the PHP container of the project.
-  # The server stays in the foreground, like laravel serve; nginx of the app
-  # container proxies the project name to it (see libs/octaneDriver.sh).
-  local project folder version service port
-  project=$(whichproject)
-  if [ -z "$project" ]; then
-    error_message "OCTANE: run this inside a project of $projects_dir"
-    return 1
-  fi
-  folder="$projects_dir/$project"
-  if [ "$(laserstack::get "$folder" OCTANE)" != "frankenphp" ]; then
-    error_message "OCTANE: $project does not ask for Octane: run laser use octane first"
-    return 1
-  fi
-  version=$(laserstack::get "$folder" PHP_VERSION)
-  version=${version:-$PHP_VERSION}
-  if [ "$version" != "8.6" ]; then
-    error_message "OCTANE: $project runs on PHP $version; Octane with FrankenPHP runs on PHP 8.6 only (laser use php 8.6)"
-    return 1
-  fi
-  service=$(phpservice "$project")
-  port=$(octane::port "$folder")
-  dc exec --workdir "/var/www/$project" "$service" php artisan octane:start --server=frankenphp --host=0.0.0.0 --port="$port" "$@"
 }
 
 # Opens a URL in the browser of the machine that runs the stack. The browser
@@ -1224,9 +1318,6 @@ dashboard)
   ;;
 open)
   opencmd "$@"
-  ;;
-octane)
-  octane "$@"
   ;;
 scan)
   scan "$@"
