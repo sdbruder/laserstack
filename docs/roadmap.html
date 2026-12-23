@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap — Laser Stack</title>
-<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.19.0.">
+<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.20.0.">
 <link rel="canonical" href="https://localdev.it/laserstack/roadmap.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Roadmap — Laser Stack">
@@ -57,6 +57,14 @@
   <p><strong>Mostly moot, and worth saying:</strong> the domain <code>localdev.it</code> already does this without any daemon. Every name under it resolves to <code>127.0.0.1</code> and <code>::1</code> for anyone, so <code>SUFFIX=localdev.it</code> gives every project a working name with nothing installed and nothing to maintain — which is why it is the default of <code>env.example</code> now, and a project needs no DNS step at all. What remains above is the convenience of a suffix of the user's own.</p>
 
   <hr>
+
+  <h2>Just shipped — 0.20.0, 2026-12-23</h2>
+  <ul>
+    <li><strong>Laravel Octane with FrankenPHP</strong>: a Laravel project on PHP 8.2 to 8.6 opts in with <code>laser use octane</code> and the stack runs its application in memory through FrankenPHP. The <code>octane</code> driver gives the project its own nginx vhost that proxies to <code>octane&lt;series&gt;:&lt;port&gt;</code>; nginx of the <code>app</code> container remains the front door and terminates TLS. <code>laser use octane off</code> returns the project to php-fpm;</li>
+    <li><strong>One image per PHP series, separate from the app images</strong>: <code>laserstack/octane:8.2</code> … <code>laserstack/octane:8.6</code> (8.2–8.5: 237–274 MB; 8.6: 192 MB). PHP 8.2 to 8.5 start from the official FrankenPHP Alpine image of the series (PHP ZTS, rebuilt with PHP security patches); PHP 8.6 uses the static FrankenPHP binary (the official 8.6 image drops PECL). All add bash, CA certificates, tzdata and the Laravel PHP extensions. The standard <code>laserstack/app</code> images stay free of FrankenPHP (8.6 returns to 340 MB), and <code>laserstack::profiles</code> activates only the <code>octane&lt;series&gt;</code> profile of the series a project asks for;</li>
+    <li><strong>No server command</strong>: <code>config/octane/start.sh</code> is the command of each octane container and keeps <code>php artisan octane:start --server=frankenphp</code> running for every marked project of its series, starts it when <code>laravel/octane</code> finishes installing, restarts it after a crash or port change and stops it when the marker goes; <code>laser up</code> starts the containers and waits for the servers. <code>laser artisan</code>, <code>laser php</code> and <code>laser tinker</code> of the project run in its octane container, so <code>octane:install</code> finds the binary and <code>octane:reload</code> reaches the server; <code>laser composer</code>, <code>laser test</code>, <code>laser shell</code> and <code>laser appexec</code> keep the standard container;</li>
+    <li><strong>Ports and logs</strong>: <code>OCTANE_PORT</code> (default 8000); two projects of the same series need two ports, different series can all use 8000. <code>laser logs octane&lt;series&gt;</code> shows the servers with the project name in front; the dashboard and <code>laser list</code> show the Octane backend.</li>
+  </ul>
 
   <h2>Just shipped — 0.19.0, 2026-12-22</h2>
   <ul>

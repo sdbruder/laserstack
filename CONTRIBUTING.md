@@ -99,25 +99,29 @@ nginx start and a second default server makes nginx fail. `phpversion` is not a
 project driver either: it renders the vhost of a project that asks for another
 PHP version in `.laserstack`, and removes it again when the marker goes. It
 leaves the vhost of an active `octane` project alone, because that driver
-proxies to the Octane server in the same PHP container. A new kind of project
-is one more file in `libs/`, sourced there, and a pull request is welcome.
+proxies to the Octane server in the octane container of the series. A new kind
+of project is one more file in `libs/`, sourced there, and a pull request is
+welcome.
 
 The `octane` driver is active for a Laravel project with `OCTANE=frankenphp` on
-PHP 8.6 only and renders a vhost that proxies to the `octane` service. The
-FrankenPHP binary lives in the separate `laserstack/octane:8.6` image
-(`laserstack_app/octane/Dockerfile`); no standard app image carries it. The
-`octane` service in `docker-compose.yml` uses `config/octane/start.sh` as its
-command and mounts `config` and `libs`; the `octane` profile is emitted by
-`laserstack::profiles` for a PHP 8.6 project with the marker. `laser use octane`
-is the user entry point: `laser up` starts the container and waits for the
-servers, and there is no server command. `phpservice` returns `octane` for an
-active Octane project (so `artisan`, `php` and `tinker` run in the container of
-the runtime and `octane:reload` reaches the PID namespace of the server), while
-`phpcontainer` keeps `app` or the `php86` worker for `test`/`artisan test`
-(Collision spawns `PHP_BINARY`, and the octane image's `PHP_BINARY` is
-`frankenphp`, which needs the `php-cli` subcommand), `composer`, `shell` and
-`appexec`. `test/smoke.sh` checks the vhost and that the app image
-stays free of `frankenphp`; the image repository has `octane/smoke.sh`.
+PHP 8.2 to 8.6 and renders a vhost that proxies to the `octane<series>` service
+of the project. One image per series lives in `laserstack_app/octane/Dockerfile`
+(`laserstack/octane:8.2` … `:8.6`, built from the official
+`dunglas/frankenphp` image of the series plus the Laravel PHP extensions); no
+standard app image carries FrankenPHP. `docker-compose.yml` has one service per
+series (`octane82` … `octane86`), each with `config/octane/start.sh` as its
+command, `config` and `libs` mounted; `laserstack::profiles` emits the
+`octane<series>` profile of a project with the marker. `config/octane/start.sh`
+reads its own PHP series from `php` and only serves projects of that series.
+`laser use octane` is the user entry point: it keeps the PHP version of the
+project (8.2 to 8.6), and `laser up` starts the container and waits for the
+servers; there is no server command. `phpservice` returns the `octane<series>`
+container of an active Octane project (so `artisan`, `php` and `tinker` run on
+the runtime of the server and `octane:reload` reaches its PID namespace), while
+`phpcontainer` keeps `app` or the `phpN` worker for `test`/`artisan test` (same
+vendor PHPUnit and Xdebug as any project), `composer`, `shell` and `appexec`.
+`test/smoke.sh` checks the vhost per series and that the app image stays free
+of `frankenphp`; the image repository has `octane/smoke.sh <image> <series>`.
 
 ## Add a PHP version
 

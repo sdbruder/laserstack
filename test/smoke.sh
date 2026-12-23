@@ -314,16 +314,19 @@ for version in $versions; do
   euid=$(echo "$body" | sed -n 's/.*euid=\([0-9]*\).*/\1/p')
   check "the request runs as the laser user (euid $euid)" "$([ "${euid:-0}" == "1000" ] && echo 0 || echo 1)"
 
-  # Octane with FrankenPHP exists on PHP 8.6 only, in its own image: the app
-  # image stays free of frankenphp, and the driver renders a proxy vhost to the
-  # octane service for a Laravel project with OCTANE=frankenphp. A marker on
-  # another series stays on php-fpm.
+  # Laravel Octane with FrankenPHP exists on PHP 8.2 to 8.6, in its own image
+  # per series: the app image stays free of frankenphp, and the driver renders a
+  # proxy vhost to the octane container of the series of the project for a
+  # Laravel project with OCTANE=frankenphp. A marker on another series stays on
+  # php-fpm.
   if "$laser" appexec sh -c 'command -v frankenphp >/dev/null' 2>/dev/null; then
     check "the $version app image stays free of frankenphp" 1
   else
     check "the $version app image stays free of frankenphp" 0
   fi
-  if [ "$version" == "8.6" ]; then
+  case "$version" in
+  8.2 | 8.3 | 8.4 | 8.5 | 8.6)
+    octane_series="$(echo "$version" | tr -d '.')"
 
     mkdir -p "$projects_dir/$octane_project/public"
     printf '#!/usr/bin/env php\n<?php\n' >"$projects_dir/$octane_project/artisan"
@@ -337,8 +340,8 @@ for version in $versions; do
       "$laser" scan >/dev/null 2>&1
     octane_vhost="$octane_out/$octane_project.conf"
     octane_vhost_https="$octane_out/$octane_project-https.conf"
-    check "laser scan rendered the octane vhost as a proxy to octane:8000" \
-      "$([ -f "$octane_vhost" ] && grep -q 'proxy_pass http://\$octane' "$octane_vhost" && grep -q 'set \$octane octane:8000' "$octane_vhost" && echo 0 || echo 1)"
+    check "laser scan rendered the octane vhost as a proxy to octane$octane_series:8000" \
+      "$([ -f "$octane_vhost" ] && grep -q 'proxy_pass http://\$octane' "$octane_vhost" && grep -q "set \$octane octane$octane_series:8000" "$octane_vhost" && echo 0 || echo 1)"
     check "the octane vhost has its https twin" \
       "$([ -f "$octane_vhost_https" ] && echo 0 || echo 1)"
     check "laser list names the octane backend" \
@@ -347,7 +350,13 @@ for version in $versions; do
     printf 'OCTANE=frankenphp\nPHP_VERSION=8.5\n' >"$projects_dir/$octane_project/.laserstack"
     LASERSTACK_NGINX_DIR="$octane_out" LASERSTACK_NGINX_TEMPLATES="$PWD/config/nginx/http.d" \
       "$laser" scan >/dev/null 2>&1
-    check "an octane marker on PHP 8.5 falls back to php-fpm" \
+    check "an octane marker on PHP 8.5 proxies to octane85:8000" \
+      "$([ -f "$octane_vhost" ] && grep -q 'set \$octane octane85:8000' "$octane_vhost" && echo 0 || echo 1)"
+
+    printf 'OCTANE=frankenphp\nPHP_VERSION=8.1\n' >"$projects_dir/$octane_project/.laserstack"
+    LASERSTACK_NGINX_DIR="$octane_out" LASERSTACK_NGINX_TEMPLATES="$PWD/config/nginx/http.d" \
+      "$laser" scan >/dev/null 2>&1
+    check "an octane marker on PHP 8.1 falls back to php-fpm" \
       "$([ -f "$octane_vhost" ] && grep -q 'fastcgi_pass' "$octane_vhost" && ! grep -q 'proxy_pass http://\$octane' "$octane_vhost" && echo 0 || echo 1)"
 
     rm -rf "$projects_dir/$octane_project"
@@ -356,7 +365,8 @@ for version in $versions; do
     check "the octane vhost is gone with the project" \
       "$([ ! -f "$octane_vhost" ] && [ ! -f "$octane_vhost_https" ] && echo 0 || echo 1)"
     rm -rf "$octane_out"
-  fi
+    ;;
+  esac
 
   check "the run wrote nothing into config/nginx/http.d" \
     "$([ "$httpd_before" == "$(ls config/nginx/http.d)" ] && echo 0 || echo 1)"

@@ -51,7 +51,7 @@ Be as small, simple and fast as possible:
 ## Limitations
 
 - Currently we support Laravel, Symfony, WordPress, Laravel Rust, Laravel Go,
-  Laravel Octane on FrankenPHP (PHP 8.6 only) and overridable per project nginx
+  Laravel Octane on FrankenPHP (PHP 8.2 to 8.6) and overridable per project nginx
   config. Those drivers are examples, and
   [CONTRIBUTING.md](CONTRIBUTING.md) describes how to add one.
 - A suffix of your own needs `/etc/hosts`. The default `localdev.it` resolves
@@ -279,11 +279,18 @@ Sizes from `docker images` on arm64, measured on 2026-12-10:
 | `8.5`      | 328 MB           | 99.0 MB               | 3.3× smaller  |
 | `8.6`      | 340 MB           | 99.9 MB               | 3.4× smaller  |
 
-Laravel Octane lives in its own image, `laserstack/octane:8.6` (192 MB): Alpine,
-bash, CA certificates, tzdata and the static FrankenPHP binary, which embeds
-PHP 8.6 and its extensions. No standard app image carries `frankenphp`. The
-`octane` profile is added by the stack only when a project asks for
-`OCTANE=frankenphp`, so the image is pulled and run only then.
+Laravel Octane lives in its own images, `laserstack/octane:8.2` …
+`laserstack/octane:8.6` (8.2–8.5: 237–274 MB; 8.6: 192 MB), one per PHP series:
+PHP 8.2 to 8.5 start from the official `dunglas/frankenphp` Alpine image of the
+series (PHP ZTS, rebuilt with PHP security patches); PHP 8.6 uses the static
+FrankenPHP binary (the official 8.6 image drops PECL). All add bash, CA
+certificates, tzdata and the Laravel PHP
+extensions (pdo_mysql, pdo_pgsql, redis, memcached, intl, gd, zip, xsl, sodium,
+pcntl, mysqli, mbstring, sockets, opcache). No standard app image carries
+`frankenphp`. The `octane<series>` profile (`octane85` for PHP 8.5) is added by
+the stack only when a project of that series asks for `OCTANE=frankenphp`, so a
+series image is pulled and run only then. FrankenPHP requires PHP 8.2+, so there
+is no octane image below 8.2.
 
 The production image does not have:
 
@@ -393,9 +400,10 @@ run. The available profiles, each with the image `docker-compose.yml` pulls:
   (`laserstack/app:<version>`, the same image as the app container with only
   php-fpm running, one profile per PHP version a project asks for, see
   [Several PHP versions at the same time](#several-php-versions-at-the-same-time))
-- octane (`laserstack/octane:8.6`, not normally written in `PROFILES`: the stack
-  adds it when a project asks for `OCTANE=frankenphp`; no nginx, no php-fpm and
-  no published port, only the Octane servers of those projects)
+- octane82, octane83, octane84, octane85, octane86 (`laserstack/octane:<series>`,
+  not normally written in `PROFILES`: the stack adds the series of a project
+  that asks for `OCTANE=frankenphp`; no nginx, no php-fpm and no published port,
+  only the Octane servers of the projects of that series)
 
 The container of the mysql profile answers to `mysql` and to `db`, the container
 of the mariadb profile to `mariadb` and to `db` as well. A project can name the
@@ -496,8 +504,8 @@ profiles that `laser up` activates are the `PROFILES` of `.env` plus the
 project, write those lines in `.laserstack` and run `laser up -d` plus
 `laser scan`. `laser use php off` removes `PHP_VERSION` from the file and keeps
 `SERVICES`; the project follows `PHP_VERSION` again. `laser use octane` adds
-`OCTANE=frankenphp` and selects PHP 8.6 (see
-[Laravel Octane with FrankenPHP](#laravel-octane-with-frankenphp-php-86-only)).
+`OCTANE=frankenphp` on the PHP version of the project, 8.2 to 8.6 (see
+[Laravel Octane with FrankenPHP](#laravel-octane-with-frankenphp-php-82-to-86)).
 A project can name the
 database engine it needs in `SERVICES` (`mysql` or `mariadb`) and set
 `DB_HOST=mysql` or `DB_HOST=mariadb` in its `.env`; the `db` alias keeps naming
@@ -544,7 +552,7 @@ that a project newly asks for, and stops one that no project asks for any more.
 ## Other frameworks support
 
 Laser Stack serves Laravel, Symfony, WordPress, Laravel Rust, Laravel Go,
-Laravel Octane on FrankenPHP (PHP 8.6 only) and any other PHP project.
+Laravel Octane on FrankenPHP (PHP 8.2 to 8.6) and any other PHP project.
 
 A Laravel or Symfony project with a `public/index.php` needs no vhost of its
 own: the multi-project vhost, which the stack renders at every nginx start,
@@ -553,8 +561,8 @@ own name at once. **A project that needs a vhost of its own** is one of five
 things: it ships a `laserstack-nginx.conf`, it is WordPress (its front page is
 the project root, and a vhost rooted at `public/` cannot serve it), it is
 Laravel Rust or Laravel Go (those frameworks run their own HTTP server), it is
-Laravel Octane on FrankenPHP (its Octane server runs in the `octane` container),
-or it asks for another PHP version in `.laserstack`.
+Laravel Octane on FrankenPHP (its Octane server runs in its `octane<series>`
+container), or it asks for another PHP version in `.laserstack`.
 
 The stack scans the projects directory at every nginx start, before nginx reads
 its vhosts: `laser up -d` alone serves all of them. `laser scan` runs the same
@@ -570,7 +578,7 @@ recognises it writes the vhost of that project.
 | `wordpress` | a `wp-config.php` (or `-sample.php`) | its own vhost, rooted at the project |
 | `laravel-rust` | a `Cargo.toml` that depends on `laravel-rust` | its own vhost, a reverse proxy to the server the project runs |
 | `laravel-go` | a `go.mod` that requires `go.laravel.com` | its own vhost, a reverse proxy to the server the project runs |
-| `octane` | a Laravel project with `OCTANE=frankenphp` in `.laserstack`, on PHP 8.6 | its own vhost, a reverse proxy to the Octane server in the `octane` container |
+| `octane` | a Laravel project with `OCTANE=frankenphp` in `.laserstack`, on PHP 8.2 to 8.6 | its own vhost, a reverse proxy to the Octane server in its `octane<series>` container |
 | `generic` | a `laserstack-nginx.conf` | its own vhost: that file, copied |
 
 ### Laravel Rust and Laravel Go
@@ -607,16 +615,18 @@ describes (`middleware.trust_proxies` in `src/app.rs` for Rust, `m.Proxies` in
 You can still ship a `laserstack-nginx.conf` in the project: it wins, as it does
 for every other driver.
 
-### Laravel Octane with FrankenPHP (PHP 8.6 only)
+### Laravel Octane with FrankenPHP (PHP 8.2 to 8.6)
 
 A Laravel project can run on [Laravel Octane](https://laravel.com/docs/octane)
 with FrankenPHP in worker mode, so the framework boots once per worker. The
-stack supports this on **PHP 8.6 only**, in the separate
-`laserstack/octane:8.6` image: the standard `laserstack/app` images stay free of
-FrankenPHP. The static binary embeds PHP 8.6 and its extensions, so the image
-is Alpine, bash, CA certificates, tzdata and `frankenphp`; `php` in it is a
-wrapper around `frankenphp php-cli`. On another PHP series the marker switches
-nothing and the project stays on php-fpm, with a warning during the scan.
+stack supports this on **PHP 8.2 to 8.6**, in the separate
+`laserstack/octane:8.2` … `laserstack/octane:8.6` images (8.2–8.5: 237–274 MB; 8.6: 192 MB): one per
+PHP series. PHP 8.2 to 8.5 start from the official `dunglas/frankenphp` Alpine
+image of that series (PHP ZTS, updated with PHP security patches); PHP 8.6 uses
+the static FrankenPHP binary (the official 8.6 image drops PECL). All add bash,
+CA certificates, tzdata and the Laravel PHP extensions. The standard `laserstack/app` images stay
+free of FrankenPHP. FrankenPHP requires PHP 8.2+, so there is no octane image
+below 8.2, and a marker on such a series stays on php-fpm with a warning.
 
 Enable the option and install Octane:
 
@@ -626,40 +636,42 @@ laser composer require laravel/octane
 laser artisan octane:install --server=frankenphp
 ```
 
-`laser use octane` writes `OCTANE=frankenphp` in `.laserstack`, selects PHP 8.6
-(a `PHP_VERSION=8.6` line, or nothing when the stack already runs 8.6), and the
-stack adds the `octane` profile, so `laser up` starts the `octane` container.
-`laser composer` stays in the standard app or `php86` container of the project;
-`laser artisan`, `laser php` and `laser tinker` for an Octane project run in the
-`octane` container, whose embedded PHP 8.6 is the runtime of the server and
-whose PID namespace lets `octane:reload` reach the server. So
-`octane:install --server=frankenphp` finds the binary and does not download a
-second one into the project. `laser test` (and `laser artisan test`) runs in the
-standard container: Collision's `TestCommand` spawns
-`PHP_BINARY vendor/phpunit/phpunit/phpunit`, and `PHP_BINARY` in the octane image
-is `frankenphp`, which runs PHP only through its `php-cli` subcommand. `laser
-composer`, `laser shell` and `laser appexec` also keep the standard container
-with its tools.
+`laser use octane` writes `OCTANE=frankenphp` in `.laserstack` and keeps the
+project on its PHP version (8.2 to 8.6; on another series it asks you to raise
+it first). The stack adds the `octane<series>` profile (`octane85` for PHP 8.5),
+so `laser up` starts that container. `laser composer` stays in the standard app
+or `phpN` container of the project; `laser artisan`, `laser php` and `laser
+tinker` for an Octane project run in its `octane<series>` container, whose PHP
+is the runtime of the server and whose PID namespace lets `octane:reload` reach
+the server. So `octane:install --server=frankenphp` finds the binary and does
+not download a second one into the project. `laser test` (and `laser artisan
+test`), `laser shell` and `laser appexec` keep the standard container with its
+tools; the tests run there with the same vendor PHPUnit and Xdebug as any other
+project.
 
 There is no server command to run. `config/octane/start.sh` is the command of
-the `octane` container: it keeps `php artisan octane:start --server=frankenphp`
-running for every project whose `.laserstack` says `OCTANE=frankenphp`, starts
-it as soon as `laravel/octane` is installed, restarts it after a crash or a
-port change, and stops it when the marker goes. Its log is `laser logs octane`,
-with the project name in front of every line. The scan gives the project its own
-vhost, a reverse proxy to `octane:<port>`.
+each `octane<series>` container: it serves only projects of its PHP series,
+keeps `php artisan octane:start --server=frankenphp` running for every project
+whose `.laserstack` says `OCTANE=frankenphp`, starts it as soon as
+`laravel/octane` is installed, restarts it after a crash or a port change, and
+stops it when the marker goes. Its log is `laser logs octane<series>`, with the
+project name in front of every line. The scan gives the project its own vhost, a
+reverse proxy to `octane<series>:<port>`.
 
 `laser up` starts everything and waits until each Octane server listens before
 it returns, so one `laser up` is enough after a restart or a marker change. A
 manual `.laserstack` edit that leaves an old host vhost is detected and the
 scan runs again. `laser use octane off` removes the marker; the profile goes at
-the next up, the container stops and the project returns to php-fpm. If the
-package is not installed yet, the marker is already written and the server
-starts by itself when `laravel/octane` finishes installing.
+the next up, the container stops when no project of that series asks for it,
+and the project returns to php-fpm. If the package is not installed yet, the
+marker is already written and the server starts by itself when
+`laravel/octane` finishes installing.
 
 The server listens on `OCTANE_PORT` of the project `.env` or `.laserstack`, or
-8000. Two Octane projects at the same time need two ports (Octane moves its
-admin port with the server port, so 8000 and 8001 get 2019 and 2020). As with
+8000. Two Octane projects of the same PHP series at the same time need two ports
+(Octane moves its admin port with the server port, so 8000 and 8001 get 2019
+and 2020); projects of different series live in different containers and can
+all use 8000. As with
 Laravel Rust and Laravel Go, the front door is still nginx: it terminates TLS
 and proxies `project.<SUFFIX>` to the Octane server. Over `HTTPS=on`, make
 Laravel trust the nginx proxy (the stack network, `172.16.0.0/12`, for example

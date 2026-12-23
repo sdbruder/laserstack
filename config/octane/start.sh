@@ -1,12 +1,11 @@
 #!/bin/bash
 
-# The Octane container of the stack (`laserstack/octane:8.6`). It runs as the
-# command of the octane service, started by `laser up` when a project says
-# OCTANE=frankenphp in its .laserstack. The runner keeps one
-# `php artisan octane:start --server=frankenphp` per marked project and stops it
-# again when the marker or the project goes; the octane vhost of the driver
-# proxies to these servers. `php` in this image is the PHP 8.6 embedded in
-# FrankenPHP, the same runtime that serves the project.
+# An Octane container of the stack (`laserstack/octane:8.x`, one per PHP series
+# 8.2 to 8.6). It runs as the command of its octane service, started by
+# `laser up` when a project says OCTANE=frankenphp in its .laserstack. The
+# runner keeps one `php artisan octane:start --server=frankenphp` per marked
+# project of its PHP series and stops it again when the marker or the project
+# goes; the octane vhost of the driver proxies to these servers.
 #
 # It reads the projects directory every second. A project of another PHP
 # version, a project whose composer has no laravel/octane yet, or a project that
@@ -21,14 +20,34 @@ state=${LASERSTACK_OCTANE_STATE:-/run/octane}
 mkdir -p "$state"
 
 # shellcheck source=/dev/null
+source "$root/libs/phpseries.sh"
+# shellcheck source=/dev/null
 source "$root/libs/laserstack.sh"
 # shellcheck source=/dev/null
 source "$root/libs/octaneDriver.sh"
+
+# The PHP series of this image: only projects on this series belong here.
+series=$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;' 2>/dev/null || true)
+case "$series" in
+8.2 | 8.3 | 8.4 | 8.5 | 8.6) ;;
+*)
+  echo "OCTANE: unsupported PHP series '$series' in this image" >&2
+  exit 1
+  ;;
+esac
 
 declare -A pids=() ports=() failed_at=() told=()
 
 function log() {
   printf 'OCTANE: %s\n' "$*"
+}
+
+# True when the project belongs to this container: it asks for Octane and its
+# effective PHP version is the series of this image.
+function mine() {
+  local project_path=$1
+  octane::active "$project_path" 2>/dev/null || return 1
+  [ "$(octane::version "$project_path")" == "$series" ]
 }
 
 # Only a project with the Octane package installed has a server to start. A
@@ -105,14 +124,14 @@ function shutdown() {
 
 trap shutdown TERM INT
 
-log "supervising Octane projects in $projects (PHP ${PHP_VERSION:-?})"
+log "supervising Octane projects of PHP $series in $projects (stack PHP ${PHP_VERSION:-?})"
 
 while true; do
   # stop a server whose project stopped asking for it, or whose port changed
   for project in "${!pids[@]}"; do
     folder="$projects/$project"
-    if ! octane::active "$folder" 2>/dev/null; then
-      log "$project: no longer asks for Octane"
+    if ! mine "$folder"; then
+      log "$project: no longer asks for Octane on PHP $series"
       stop_server "$project"
       unset 'failed_at[$project]' 'told[$project]'
       continue
@@ -139,7 +158,7 @@ while true; do
     [ -f "$folder/.laserstack" ] || continue
     project=$(basename "$folder")
     [ -n "${pids[$project]:-}" ] && continue
-    octane::active "$folder" 2>/dev/null || continue
+    mine "$folder" || continue
     if ! installed "$folder"; then
       if [ -z "${told[$project]:-}" ] && grep -q '"laravel/octane"' "$folder/composer.json" 2>/dev/null; then
         log "$project: laravel/octane is not installed yet, waiting for vendor"

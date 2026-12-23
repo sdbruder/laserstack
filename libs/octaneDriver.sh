@@ -1,14 +1,14 @@
 #!/bin/bash
 
 # The vhost of a Laravel Octane project that runs on FrankenPHP. Octane keeps
-# the application in memory: the octane container (`laserstack/octane:8.6`, see
-# config/octane/start.sh) runs `php artisan octane:start --server=frankenphp`
-# for the project, and the nginx of the app container, which stays the front
-# door, proxies every request to it.
+# the application in memory: the octane container of the PHP series of the
+# project (`laserstack/octane:8.x`, see config/octane/start.sh) runs
+# `php artisan octane:start --server=frankenphp` for the project, and the nginx
+# of the app container, which stays the front door, proxies every request to it.
 #
 # The server listens on OCTANE_PORT of the project .laserstack, then .env, then
-# 8000. FrankenPHP is in the PHP 8.6 image only, so the marker is active only
-# on PHP 8.6; on another version the project stays on php-fpm.
+# 8000. FrankenPHP runs on PHP 8.2 to 8.6; on another series the project stays
+# on php-fpm.
 #
 # The marker files are read, never sourced: a project file must not be able to
 # run code during a scan.
@@ -36,13 +36,12 @@ function octane::identify() {
   fi
 }
 
-# True when the project is a Laravel project with OCTANE=frankenphp, on the
-# PHP 8.6 series (the only image that carries FrankenPHP), and no nginx config
-# of its own.
+# True when the project is a Laravel project with OCTANE=frankenphp, on a PHP
+# series FrankenPHP supports (8.2 to 8.6), and no nginx config of its own.
 function octane::active() {
   local project_path=${1}
   [ "$(octane::identify "$project_path")" == "ok" ] || return 1
-  [ "$(octane::version "$project_path")" == "8.6" ] || return 1
+  octane_supported "$(octane::version "$project_path")" || return 1
   [ -f "$project_path/laserstack-nginx.conf" ] && return 1
   return 0
 }
@@ -66,12 +65,12 @@ function octane::port() {
 }
 
 # The address of the Octane server of a project as nginx of the app container
-# reaches it: the octane service over the docker network, on the port of the
-# project. The name is resolved at request time: an octane server that is not
-# started fails this one project with a 502 instead of keeping nginx from
-# starting.
+# reaches it: the octane service of its PHP series over the docker network, on
+# the port of the project. The name is resolved at request time: an octane
+# server that is not started fails this one project with a 502 instead of
+# keeping nginx from starting.
 function octane::upstream() {
-  echo "octane:$(octane::port "${1}")"
+  echo "$(octaneservice_name "$(octane::version "${1}")"):$(octane::port "${1}")"
 }
 
 function octane::config() {
@@ -83,11 +82,10 @@ function octane::config() {
   https_rendered="$dir/$project-https.conf"
   version=$(octane::version "$project_path")
 
-  # FrankenPHP is in laserstack/octane:8.6 (PHP 8.6) only. On another series
-  # the marker switches nothing: the project stays on php-fpm, and a vhost of
-  # an earlier scan goes.
-  if [ "$version" != "8.6" ]; then
-    echoerr "SCAN: $project asks for Octane with FrankenPHP on PHP $version: only PHP 8.6 carries FrankenPHP, serving it through php-fpm"
+  # FrankenPHP runs on PHP 8.2 to 8.6. On another series the marker switches
+  # nothing: the project stays on php-fpm, and a vhost of an earlier scan goes.
+  if ! octane_supported "$version"; then
+    echoerr "SCAN: $project asks for Octane with FrankenPHP on PHP $version: FrankenPHP runs on PHP 8.2 to 8.6, serving it through php-fpm"
     octane::remove "$rendered" "$https_rendered"
     return 0
   fi
@@ -105,10 +103,11 @@ function octane::config() {
 
   port=$(octane::port "$project_path")
   upstream=$(octane::upstream "$project_path")
+  octane_profile=$(octaneservice_name "$version")
   case ",${PROFILES:-}," in
-  *",octane,"*) ;;
+  *",$octane_profile,"*) ;;
   *)
-    echoerr "SCAN: $project asks for Octane, but the octane profile is not active: run laser up so it starts from .laserstack"
+    echoerr "SCAN: $project asks for Octane, but the $octane_profile profile is not active: run laser up so it starts from .laserstack"
     ;;
   esac
 

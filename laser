@@ -250,34 +250,35 @@ function octane_vhosts_current() {
 }
 
 function octane_ready() {
-  # Wait until the Octane servers of the projects listen in the octane
-  # container. Its runner starts them after it reads /var/www, a second or two
-  # after `laser up`; returning while they boot would make the first page load a
-  # 502. A project whose laravel/octane is not installed yet has no server to
-  # wait for.
-  local folder project port try ready
-  [ -n "$(dc ps -q octane 2>/dev/null)" ] || return 0
+  # Wait until the Octane servers of the projects listen in their octane
+  # container (one per PHP series). Its runner starts them after it reads
+  # /var/www, a second or two after `laser up`; returning while they boot would
+  # make the first page load a 502. A project whose laravel/octane is not
+  # installed yet has no server to wait for.
+  local folder project port service try ready
   for folder in "$projects_dir"/*; do
     [ -d "$folder" ] || continue
     [ -f "$folder/vendor/laravel/octane/composer.json" ] || continue
     octane::active "$folder" 2>/dev/null || continue
     project=$(basename "$folder")
+    service=$(octaneservice_name "$(octane::version "$folder")")
+    [ -n "$(dc ps -q "$service" 2>/dev/null)" ] || continue
     port=$(octane::port "$folder")
     ready=0
     for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-      if dc exec -T -e "OCTANE_PROBE_PORT=$port" octane php -r 'exit(@fsockopen("127.0.0.1", getenv("OCTANE_PROBE_PORT")) ? 0 : 1);' >/dev/null 2>&1; then
+      if dc exec -T -e "OCTANE_PROBE_PORT=$port" "$service" php -r 'exit(@fsockopen("127.0.0.1", getenv("OCTANE_PROBE_PORT")) ? 0 : 1);' >/dev/null 2>&1; then
         ready=1
         break
       fi
       if [ "$try" == "1" ]; then
-        echo "OCTANE: waiting for $project on :$port (the octane container starts it with the stack)"
+        echo "OCTANE: waiting for $project on :$port in $service"
       fi
       sleep 1
     done
     if [ "$ready" == "1" ]; then
       [ "$try" -gt 1 ] && echo "OCTANE: $project answers on :$port"
     else
-      warning_message "OCTANE: $project is still not listening on :$port; check: laser logs octane"
+      warning_message "OCTANE: $project is still not listening on :$port; check: laser logs $service"
     fi
   done
 }
@@ -463,22 +464,16 @@ function use() {
       return 1
     fi
     if [ "$action" == "add" ]; then
-      # Octane with FrankenPHP runs on PHP 8.6 only: the image of that series is
-      # the one that carries the FrankenPHP binary. A project that already asks
-      # for another series follows 8.6; on a stack that is 8.6 the redundant
-      # PHP_VERSION line goes and the project follows the stack.
+      # Octane with FrankenPHP runs on PHP 8.2 to 8.6, one image and container
+      # per series: the project keeps its PHP version.
       current=$(laserstack::get "$projects_dir/$project" PHP_VERSION)
-      if [ "$PHP_VERSION" == "8.6" ]; then
-        if [ -n "$current" ]; then
-          laserstack::set "$projects_dir/$project" PHP_VERSION ""
-          echo "USE: $project follows the PHP 8.6 of the stack"
-        fi
-      elif [ "${current:-}" != "8.6" ]; then
-        laserstack::set "$projects_dir/$project" PHP_VERSION "8.6"
-        echo "USE: $project asks for PHP 8.6 (Octane with FrankenPHP runs on 8.6 only)"
+      effective="${current:-$PHP_VERSION}"
+      if ! octane_supported "$effective"; then
+        error_message "USE: Octane with FrankenPHP runs on PHP 8.2 to 8.6; $project runs on PHP $effective: raise it first with laser use php 8.2 (or 8.3 to 8.6)"
+        return 1
       fi
       laserstack::set "$projects_dir/$project" OCTANE frankenphp
-      echo "USE: $project uses Laravel Octane with FrankenPHP, .laserstack written"
+      echo "USE: $project uses Laravel Octane with FrankenPHP on PHP $effective, .laserstack written"
     else
       laserstack::set "$projects_dir/$project" OCTANE ""
       echo "USE: $project no longer asks for Octane in .laserstack"
@@ -542,10 +537,10 @@ function use() {
     scan
   fi
   if [ "$engine" == "php" ] && [ "$starts" == "1" ]; then
-    echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpcontainer "$project")"
+    echo "USE: $project is served on http://$project.${SUFFIX:-localdev.it}/ by $(phpservice "$project")"
   fi
   if [ "$engine" == "octane" ] && [ "$action" == "add" ]; then
-    echo "USE: the octane container runs the Octane server automatically; install Octane in the project: laser composer require laravel/octane && laser artisan octane:install --server=frankenphp"
+    echo "USE: the $(octaneservice_name "$effective") container runs the Octane server automatically; install Octane in the project: laser composer require laravel/octane && laser artisan octane:install --server=frankenphp"
   fi
 }
 
@@ -622,10 +617,8 @@ function artisan() {
   project=$1
   shift
   local service
-  # `artisan test` runs Collision's TestCommand, which spawns
-  # PHP_BINARY vendor/phpunit/phpunit/phpunit. In the octane image PHP_BINARY is
-  # frankenphp itself, which only runs PHP with the `php-cli` subcommand, so
-  # tests use the standard PHP of the project (`laser test` does the same).
+  # tests run in the standard PHP container of the project, with the same
+  # vendor PHPUnit and Xdebug as any other project; `laser test` does the same.
   if [ "${1:-}" == "test" ]; then
     service=$(phpcontainer "$project")
   else
@@ -682,13 +675,13 @@ function phpcontainer() {
 }
 
 function phpservice() {
-  # The container that runs the code of a project: the octane container for a
-  # project with OCTANE=frankenphp (its embedded PHP 8.6 is the runtime of the
-  # server, and octane:reload must run in its PID namespace), otherwise the
+  # The container that runs the code of a project: the octane container of its
+  # PHP series for a project with OCTANE=frankenphp (its PHP is the runtime of
+  # the server, and octane:reload must run in its PID namespace), otherwise the
   # standard PHP container of the project.
   local project=$1
   if octane::active "$projects_dir/$project" 2>/dev/null; then
-    echo octane
+    octaneservice_name "$(octane::version "$projects_dir/$project")"
   else
     phpcontainer "$project"
   fi
@@ -1128,10 +1121,8 @@ function tinker() {
 function dotest() {
   project=$1
   shift
-  # Collision's TestCommand spawns PHP_BINARY vendor/phpunit/phpunit/phpunit:
-  # the standard container has an Alpine php there, while PHP_BINARY of the
-  # octane image is frankenphp (it needs the php-cli subcommand for PHP), so
-  # tests run in the standard PHP container of the project.
+  # tests run in the standard PHP container of the project, with the same
+  # vendor PHPUnit and Xdebug as any other project.
   dc exec --workdir "/var/www/$project" "$(phpcontainer "$project")" php artisan test "$@"
 }
 

@@ -92,9 +92,10 @@ function laserstack::profiles() {
     if [ -n "$version" ] && [ "$version" != "$stack_php" ]; then
       phpservice_name "$version"
     fi
-    # Octane runs in its own container and image, only on PHP 8.6
-    if [ "${version:-$stack_php}" == "8.6" ] && [ "$(laserstack::get "$project" OCTANE)" == "frankenphp" ]; then
-      echo octane
+    # Octane runs in its own container and image, one per PHP series 8.2 to 8.6
+    effective="${version:-$stack_php}"
+    if octane_supported "$effective" && [ "$(laserstack::get "$project" OCTANE)" == "frankenphp" ]; then
+      octaneservice_name "$effective"
     fi
     while IFS= read -r service; do
       [ -n "$service" ] && printf '%s\n' "$service"

@@ -16,6 +16,13 @@ x-php-environment: &php-environment
   MYSQL_USER: "${DB_USERNAME}"
   MYSQL_PASSWORD: "${DB_PASSWORD}"
 
+# What every octane container of a PHP series mounts: the projects and the
+# runner with its templates, read-only.
+x-octane-volumes: &octane-volumes
+  - ${PROJECTS_DIRECTORY}:/var/www:cached
+  - ./config:/opt/laserstack/config:ro
+  - ./libs:/opt/laserstack/libs:ro
+
 services:
   app:
     image: "laserstack/app:${PHP_VERSION}"
@@ -188,26 +195,68 @@ services:
       - laser
     profiles:
       - php86
-  octane:
-    # The Octane servers of the projects with OCTANE=frankenphp live in their
-    # own container and their own image: FrankePHP embeds PHP 8.6, while the
-    # standard app and php86 images stay free of it. The octane profile is added
-    # by laserstack::profiles when a project asks for Octane; no other project
-    # pulls or runs this image. The vhost of the driver proxies to octane:<port>;
-    # the runner (config/octane/start.sh) keeps one server per project.
+  # The Octane servers of the projects with OCTANE=frankenphp live in their own
+  # container and image, one per PHP series 8.2 to 8.6: the standard app and
+  # phpN images stay free of FrankenPHP. laserstack::profiles adds the octane
+  # profile of the series of each project (`octane85` for PHP 8.5), so only the
+  # series in use are pulled and started. The vhost of the driver proxies to
+  # octane<series>:<port>; config/octane/start.sh keeps one server per project
+  # and each container reads its PHP series from its own php.
+  octane82:
+    image: "laserstack/octane:8.2"
+    command: /bin/bash /opt/laserstack/config/octane/start.sh
+    working_dir: /var/www
+    environment: *php-environment
+    tty: true
+    volumes: *octane-volumes
+    networks:
+      - laser
+    profiles:
+      - octane82
+  octane83:
+    image: "laserstack/octane:8.3"
+    command: /bin/bash /opt/laserstack/config/octane/start.sh
+    working_dir: /var/www
+    environment: *php-environment
+    tty: true
+    volumes: *octane-volumes
+    networks:
+      - laser
+    profiles:
+      - octane83
+  octane84:
+    image: "laserstack/octane:8.4"
+    command: /bin/bash /opt/laserstack/config/octane/start.sh
+    working_dir: /var/www
+    environment: *php-environment
+    tty: true
+    volumes: *octane-volumes
+    networks:
+      - laser
+    profiles:
+      - octane84
+  octane85:
+    image: "laserstack/octane:8.5"
+    command: /bin/bash /opt/laserstack/config/octane/start.sh
+    working_dir: /var/www
+    environment: *php-environment
+    tty: true
+    volumes: *octane-volumes
+    networks:
+      - laser
+    profiles:
+      - octane85
+  octane86:
     image: "laserstack/octane:8.6"
     command: /bin/bash /opt/laserstack/config/octane/start.sh
     working_dir: /var/www
     environment: *php-environment
     tty: true
-    volumes:
-      - ${PROJECTS_DIRECTORY}:/var/www:cached
-      - ./config:/opt/laserstack/config:ro
-      - ./libs:/opt/laserstack/libs:ro
+    volumes: *octane-volumes
     networks:
       - laser
     profiles:
-      - octane
+      - octane86
   db:
     image: "mysql:${MYSQL_VERSION:-8.4}"
     # the authentication plugin of the server version is in the mounted config

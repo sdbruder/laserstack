@@ -33,3 +33,17 @@ function phpalpine_dir() {
 function phpservice_name() {
   echo "php$(echo "${1:-}" | tr -d '.')"
 }
+
+# Laravel Octane with FrankenPHP runs on PHP 8.2 to 8.6 (FrankenPHP needs
+# features introduced in 8.2). One octane image and service per series.
+function octane_supported() {
+  case "${1:-}" in
+  8.2 | 8.3 | 8.4 | 8.5 | 8.6) return 0 ;;
+  *) return 1 ;;
+  esac
+}
+
+# the name of the octane service of a PHP series: octane86 for 8.6
+function octaneservice_name() {
+  echo "octane$(echo "${1:-}" | tr -d '.')"
+}
