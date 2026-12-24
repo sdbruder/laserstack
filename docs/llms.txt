@@ -12,7 +12,8 @@ Repository: https://github.com/sdbruder/laserstack
 ## Commands
 
 - `laser up -d` — start the stack (provisions TLS on first run; opens the
-  dashboard in a browser unless `LASER_UP_NO_DASHBOARD=1`).
+  dashboard in a browser only when stdin and stdout are a terminal, and never
+  when `LASER_UP_NO_DASHBOARD=1`).
 - `laser down` — remove containers and network; volumes stay.
 - `laser list --json` — servable projects: `name`, `url`, `scheme`, `driver`,
   `php`, `php_declared`, `services`, `octane`, `octane_port`, `port`, `marker`,

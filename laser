@@ -353,6 +353,12 @@ function octane_ready() {
   done
 }
 
+# A command runs from an interactive terminal when stdin and stdout belong to a
+# terminal: a pipe, a script, CI, or the MCP server (pipes on both) is not.
+function isinteractive() {
+  [ -t 0 ] && [ -t 1 ]
+}
+
 function up() {
   # A service argument starts a part of the stack, not the stack: no dashboard
   # for `laser up db`. Flags say nothing about the dashboard.
@@ -414,8 +420,10 @@ function up() {
   octane_ready
 
   # The dashboard is the front page of the stack: open it once the containers
-  # are up. `laser use` suppresses it, its own call starts the stack as a step.
-  if [ "$opens_dashboard" == "1" ] && [ -z "${LASER_UP_NO_DASHBOARD:-}" ] && [ -n "$(dc ps -q app)" ]; then
+  # are up, and only from an interactive terminal. A pipe, a script or the MCP
+  # server (which also sets LASER_UP_NO_DASHBOARD) gets no browser window.
+  # `laser use` suppresses it too, its own call starts the stack as a step.
+  if [ "$opens_dashboard" == "1" ] && [ -z "${LASER_UP_NO_DASHBOARD:-}" ] && isinteractive && [ -n "$(dc ps -q app)" ]; then
     dashboard
   fi
 }

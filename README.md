@@ -213,9 +213,10 @@ laser up -d
 ```
 
 It starts the containers and opens the dashboard of the stack,
-`laserstack.<SUFFIX>`, in the browser of the machine that runs it. A service
-argument (`laser up db`) starts that part of the stack only, without the
-dashboard.
+`laserstack.<SUFFIX>`, in the browser of the machine that runs it when the
+command runs in an interactive terminal. A pipe, a script, CI or the MCP
+server gets no browser window. A service argument (`laser up db`) starts that
+part of the stack only, without the dashboard.
 
 And to get a shell in a particular project:
 

@@ -39,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `on`/`off`), and the docker compose commands and service names passed
   through by `laser`.
 
+### Changed
+
+- `laser up` opens the dashboard only when stdin and stdout are an interactive
+  terminal. Piped or scripted runs, CI and the MCP server open no browser
+  window; `LASER_UP_NO_DASHBOARD=1` still suppresses it explicitly.
+
 ## [0.20.0] 2026-12-23
 
 ### Added
