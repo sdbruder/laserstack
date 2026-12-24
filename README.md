@@ -17,7 +17,7 @@ Install it next to your projects with one line, or clone it yourself (see
 curl -fsSL https://localdev.it/laserstack/install | bash
 ```
 
-![Terminal recording: laser new helloworld creates the project, laser up starts two containers, curl https://helloworld.localdev.it/ answers HTTP/2 200, and laser ps lists the two containers](docs/demo.gif)
+![Terminal recording: laser new helloworld creates the project, laser up starts two containers, curl https://helloworld.localdev.it/ answers HTTP/2 200, laser list, laser tls, laser php and laser dashboard describe the stack, and laser ps lists the two containers](docs/demo.gif)
 
 Laser has a shell script around docker-compose as an interface to it, it exposes
 all docker-compose commands and extends it with its own subcommands.

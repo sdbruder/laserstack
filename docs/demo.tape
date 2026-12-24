@@ -2,7 +2,8 @@
 #   vhs docs/demo.tape
 # Run from the repository root, with `laser` in PATH, a clean stack and no
 # existing helloworld project. The tape creates the project, brings the stack
-# up, checks HTTPS and lists the containers; it does not open a browser.
+# up, checks HTTPS, lists the projects, checks TLS and PHP, shows the dashboard
+# address and lists the containers; it does not open a browser.
 Output "docs/demo.gif"
 
 Require laser
@@ -34,6 +35,18 @@ Type "laser up"
 Enter
 Sleep 4s
 Type "curl -sSI https://helloworld.localdev.it/ | head -n 3"
+Enter
+Sleep 1s
+Type "laser list"
+Enter
+Sleep 1500ms
+Type "laser tls | sed -n '1p'"
+Enter
+Sleep 2s
+Type "laser php -v | sed -n '1p'"
+Enter
+Sleep 1500ms
+Type "laser dashboard"
 Enter
 Sleep 1s
 Type "laser ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'"
