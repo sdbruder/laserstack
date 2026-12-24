@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+### Added
+
+- Coding agents and a local MCP server. `laser mcp` runs a stdio MCP server
+  (`bin/laser-mcp.py`, python3 standard library only) that exposes the stack as
+  tools: read-only `list_projects`, `stack_status`, `project_info`,
+  `project_logs`, `versions`, `diagnose` and `get_url`; changes `stack_up`,
+  `stack_down`, `stack_restart`, `set_project_php`, `set_project_services`,
+  `set_project_octane` and `scan`; and `run` (`artisan`, `composer`, `php`,
+  `node`, `npm`, `test`), disabled unless the server starts with
+  `LASER_MCP_ALLOW_RUN=1`, requiring `confirm: true` and denying destructive
+  artisan commands. `stack_up` sets `LASER_UP_NO_DASHBOARD=1` so an agent start
+  never opens a browser. `laser agents install [--agent claude|cursor|codex|copilot|agents]
+  [--no-mcp] [--global]` writes the skill (`skills/laserstack/SKILL.md`), the
+  `AGENTS.md` rules block (`agents/AGENTS.laserstack.md`) and merges the MCP
+  entry into `.mcp.json` or the agent's config; `laser agent-rules` prints the
+  block.
+- Machine-readable CLI output and diagnostics: `laser list --json`,
+  `laser status --json` (containers, active profiles, HTTPS/TLS, dashboard URL)
+  and `laser diagnose --json` (stable issue codes with message and
+  hint: `docker-unavailable`, `projects-directory-missing`,
+  `unknown-php-series`, `unknown-project-php-series`, `unknown-service`,
+  `tls-missing-certificate`, `container-unhealthy`, `container-exited`,
+  `port-in-use`). `laser status` also has a human summary. Agent docs on the
+  site: `docs/agents.md` and `docs/llms.txt`; README has a "Coding agents and
+  MCP" section.
+
 ## [0.20.0] 2026-12-23
 
 ### Added

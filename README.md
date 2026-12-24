@@ -764,6 +764,71 @@ It reads the checkout, opens a socket to each service and asks each project for 
 front page. It writes nothing, runs no command and never prints a credential.
 
 
+## Coding agents and MCP
+
+Laser Stack ships a local [MCP](https://modelcontextprotocol.io) server and an
+installer for coding agents (Claude Code, Cursor, Codex, GitHub Copilot or any
+agent that reads `AGENTS.md`). It is local and stdio-only: no account, no token,
+no network listener. The only prerequisite is `python3` with its standard
+library, which the MCP server uses.
+
+Machine-readable state, useful in a shell as well:
+
+```
+laser list --json        # projects: url, driver, php, services, octane, port, marker
+laser status --json      # containers, active profiles, HTTPS, TLS, dashboard URL
+laser diagnose --json    # issues with code, message and hint; exit 1 when present
+```
+
+`laser diagnose` checks Docker, the projects directory, unknown PHP series, unknown
+services in `.laserstack`, a missing TLS certificate, exited or unhealthy containers
+and host ports 80/443 held by another stack or process. Codes are stable:
+`docker-unavailable`, `projects-directory-missing`, `unknown-php-series`,
+`unknown-project-php-series`, `unknown-service`, `tls-missing-certificate`,
+`container-unhealthy`, `container-exited`, `port-in-use`.
+
+The MCP server runs over stdin/stdout:
+
+```
+laser mcp
+```
+
+Tools:
+
+- read-only: `list_projects`, `stack_status`, `project_info`, `project_logs`,
+  `versions`, `diagnose`, `get_url` (returns URLs, never opens a browser);
+- changes: `stack_up`, `stack_down`, `stack_restart`, `set_project_php`,
+  `set_project_services`, `set_project_octane`, `scan`;
+- `run` (`artisan`, `composer`, `php`, `node`, `npm`, `test`) is disabled unless the
+  server starts with `LASER_MCP_ALLOW_RUN=1` in its environment, requires
+  `confirm: true`, and always denies destructive artisan commands (`migrate:fresh`,
+  `migrate:reset`, `migrate:refresh`, `migrate:rollback`, `db:wipe`, `schema:drop`,
+  `db:drop`, `queue:flush`).
+
+`stack_up` always sets `LASER_UP_NO_DASHBOARD=1`, so an agent-driven start never
+opens a browser window.
+
+Install the skill, rules and MCP config for an agent in a project:
+
+```
+cd ../myproject
+laser agents install --agent claude     # or cursor, codex, copilot, agents
+laser agents install --agent claude --no-mcp
+laser agents install --agent claude --global   # skill in ~/.claude, prints mcp add
+```
+
+- `claude`: `.claude/skills/laserstack/SKILL.md` and `.mcp.json`;
+- `cursor`: `.cursor/rules/laserstack.mdc` and `.cursor/mcp.json`;
+- `copilot`: `AGENTS.md` block and `.github/mcp.json`;
+- `codex`: `AGENTS.md` block and prints `codex mcp add ...`;
+- `agents`: `AGENTS.md` block and `.mcp.json` (the default when stdin is not a TTY).
+
+The MCP entry merges into an existing config, keeping other servers. `laser
+agent-rules` prints the `AGENTS.md` block without writing anything. The same
+material is on the site as `/laserstack/agents.md`, and `/laserstack/llms.txt`
+summarizes the stack for agents.
+
+
 ## HTTPS
 
 https is on by default: every project answers on 443 as well as on 80, with a

@@ -171,6 +171,7 @@ state() {
 cleanup() {
   rm -rf "$projects_dir/$smoke_project" "$projects_dir/$worker_project" "$projects_dir/$octane_project"
   [ -n "${octane_out:-}" ] && rm -rf "$octane_out"
+  [ -n "${agent_tmp:-}" ] && rm -rf "$agent_tmp"
   if [ -n "${env_backup:-}" ]; then
     cp "$env_backup" .env
     rm -f "$env_backup"
@@ -213,6 +214,76 @@ cp "$laser_dir/test/cloud.php" "$projects_dir/$smoke_project/cloud.php"
 
 echo "smoke test: versions [$versions], database profiles [$db_profiles], cache profiles [${cache_profiles:-none}], cloud profiles [${cloud_profiles:-none}]"
 echo "the first run pulls the images of the profiles"
+
+say "stage agent"
+if ! command -v python3 >/dev/null 2>&1; then
+  check "python3 is available for laser mcp" 1
+else
+  check "python3 is available for laser mcp" 0
+  agent_tmp=$(mktemp -d)
+
+  "$laser" list --json >"$agent_tmp/list.json" 2>/dev/null
+  python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert any(p.get("name") == sys.argv[2] for p in d)' \
+    "$agent_tmp/list.json" "$smoke_project" 2>/dev/null
+  check "laser list --json is valid JSON with the smoke project" "$?"
+
+  "$laser" status --json >"$agent_tmp/status.json" 2>/dev/null
+  python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert isinstance(d.get("containers"), list) and isinstance(d.get("active_profiles"), list) and isinstance(d.get("running"), bool)' \
+    "$agent_tmp/status.json" 2>/dev/null
+  check "laser status --json has containers, active_profiles and running" "$?"
+
+  "$laser" diagnose --json >"$agent_tmp/diagnose.json" 2>/dev/null || true
+  python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert isinstance(d.get("ok"), bool) and isinstance(d.get("issues"), list)' \
+    "$agent_tmp/diagnose.json" 2>/dev/null
+  check "laser diagnose --json has ok and issues" "$?"
+
+  (
+    cd "$projects_dir/$smoke_project" || exit 1
+    "$laser" agents install --agent claude >/dev/null 2>&1
+  )
+  check "laser agents install wrote the Claude skill" \
+    "$([ -f "$projects_dir/$smoke_project/.claude/skills/laserstack/SKILL.md" ] && echo 0 || echo 1)"
+
+  printf '{"mcpServers":{"other":{"command":"x"}}}\n' >"$projects_dir/$smoke_project/.mcp.json"
+  (
+    cd "$projects_dir/$smoke_project" || exit 1
+    "$laser" agents install --agent claude >/dev/null 2>&1
+  )
+  python3 -c 'import json, sys; d = json.load(open(sys.argv[1])); assert "other" in d["mcpServers"] and "laserstack" in d["mcpServers"]' \
+    "$projects_dir/$smoke_project/.mcp.json" 2>/dev/null
+  check "laser agents install merges the MCP entry and keeps other servers" "$?"
+
+  python3 - "$laser" "$smoke_project" <<'PY' 2>/dev/null
+import json
+import subprocess
+import sys
+
+laser, project = sys.argv[1], sys.argv[2]
+proc = subprocess.Popen([laser, "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE, text=True, bufsize=1)
+def request(i, method, params=None):
+    msg = {"jsonrpc": "2.0", "id": i, "method": method}
+    if params is not None:
+        msg["params"] = params
+    proc.stdin.write(json.dumps(msg) + "\n")
+    proc.stdin.flush()
+    return json.loads(proc.stdout.readline())
+
+r = request(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                              "clientInfo": {"name": "smoke", "version": "1"}})
+assert "result" in r, r
+r = request(2, "tools/list")
+names = {tool["name"] for tool in r["result"]["tools"]}
+assert {"list_projects", "stack_status", "diagnose", "stack_up", "run"} <= names, names
+r = request(3, "tools/call", {"name": "list_projects", "arguments": {}})
+assert not r["result"]["isError"], r
+data = json.loads(r["result"]["content"][0]["text"])
+assert any(item.get("name") == project for item in data["projects"]), data
+proc.stdin.close()
+proc.wait(timeout=10)
+PY
+  check "laser mcp answers initialize, tools/list and list_projects" "$?"
+fi
 
 say "stage app"
 for version in $versions; do

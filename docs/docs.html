@@ -251,6 +251,16 @@ COPY --from=build --chown=app:app /app /var/www/app</code></pre>
 docker run --init -p 8080:8080 --env-file .env.production myapp:latest</code></pre>
   <p>Keep <code>.env</code>, <code>vendor</code>, <code>node_modules</code>, <code>public/build</code> and <code>bootstrap/cache/*.php</code> in the <code>.dockerignore</code>: the last one matters because a cache built with development packages breaks <code>package:discover</code> after <code>--no-dev</code>. The production image passes the container environment to php-fpm, so <code>--env-file</code> is enough; never bake <code>.env</code> into the image. The <a href="examples.html#production-image">full Dockerfile, the <code>.dockerignore</code> and the notes</a> are on the examples page, and <a href="https://github.com/sdbruder/laserstack/tree/master/examples/production">examples/production</a> holds the files.</p>
 
+  <h2>Coding agents and MCP</h2>
+  <p>Laser Stack ships a local stdio <a href="https://modelcontextprotocol.io">MCP</a> server and an installer that writes the skill, rules and MCP config for Claude Code, Cursor, Codex, GitHub Copilot or any agent that reads <code>AGENTS.md</code>. It is local and stdio-only: no account, no token, no network listener, and the only prerequisite is <code>python3</code> with its standard library.</p>
+  <pre><code>laser list --json        # projects: url, driver, php, services, octane, port, marker
+laser status --json      # containers, active profiles, HTTPS, TLS, dashboard URL
+laser diagnose --json    # issues with code, message and hint; exit 1 when present
+laser mcp                # the MCP server over stdin/stdout
+laser agents install --agent claude   # or cursor, codex, copilot, agents</code></pre>
+  <p>The read-only MCP tools are <code>list_projects</code>, <code>stack_status</code>, <code>project_info</code>, <code>project_logs</code>, <code>versions</code>, <code>diagnose</code> and <code>get_url</code>; the change tools are <code>stack_up</code>, <code>stack_down</code>, <code>stack_restart</code>, <code>set_project_php</code>, <code>set_project_services</code>, <code>set_project_octane</code> and <code>scan</code>. <code>stack_up</code> always sets <code>LASER_UP_NO_DASHBOARD=1</code>, so an agent start never opens a browser. <code>run</code> (<code>artisan</code>, <code>composer</code>, <code>php</code>, <code>node</code>, <code>npm</code>, <code>test</code>) is disabled unless the server starts with <code>LASER_MCP_ALLOW_RUN=1</code>, needs <code>confirm: true</code>, and denies destructive artisan commands such as <code>migrate:fresh</code>, <code>db:wipe</code> and <code>migrate:reset</code>.</p>
+  <p><code>laser diagnose</code> reports stable codes with a hint: <code>docker-unavailable</code>, <code>projects-directory-missing</code>, <code>unknown-php-series</code>, <code>unknown-project-php-series</code>, <code>unknown-service</code>, <code>tls-missing-certificate</code>, <code>container-unhealthy</code>, <code>container-exited</code> and <code>port-in-use</code>. The <a href="agents.md">coding agents guide</a> has the per-agent files and the MCP tool reference, and <a href="llms.txt">llms.txt</a> is the short version for agents.</p>
+
   <h2>Known limits</h2>
   <ul>
     <li><strong>PHP extensions follow the version, not the project.</strong> A project states the version it needs in <code>.laserstack</code> and the stack starts a worker container for it, but extensions, opcache and xdebug stay a property of that version. Run <code>laser up</code> after changing <code>.laserstack</code> so the worker of the new version starts;</li>
@@ -268,6 +278,8 @@ docker run --init -p 8080:8080 --env-file .env.production myapp:latest</code></p
     <li><a href="https://github.com/sdbruder/laserstack/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a> — how the stack is put together, how to add a version, how to run the tests, how to release;</li>
     <li><a href="https://github.com/sdbruder/laserstack/blob/master/CHANGELOG.md">CHANGELOG.md</a> — what changed in every release, newest first;</li>
     <li><code>laser help</code> and <code>laser dockerhelp</code> — the command list, from the script itself.</li>
+    <li><a href="agents.md">agents.md</a> — coding agents and the MCP server;</li>
+    <li><a href="llms.txt">llms.txt</a> — the short stack summary for agents.</li>
   </ul>
 </div></section>
 </main>

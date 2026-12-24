@@ -33,7 +33,12 @@ function relativepath() {
 }
 
 function whichproject() {
-  project=$(relativepath "$projects_dir" "$current_dir")
+  # Compare canonical paths: a projects directory reached through a symlink
+  # (macOS /tmp, a linked ~/src) still has to find the project of the cwd.
+  local current_real projects_real
+  current_real=$(cd "$current_dir" 2>/dev/null && pwd -P) || current_real=$current_dir
+  projects_real=$(cd "$projects_dir" 2>/dev/null && pwd -P) || projects_real=$projects_dir
+  project=$(relativepath "$projects_real" "$current_real")
   if [[ $project = */* ]]; then
     # warning_message "expected a subdir of ${projects_dir}. Current dir is ${current_dir}."
     project=""
@@ -43,6 +48,61 @@ function whichproject() {
 
 function nih() {
   echo "Still not implemented"
+}
+
+# Escapes a string for a JSON double-quoted value. The stack state carries no
+# binary data: project names, versions and service names are plain text.
+function json_escape() {
+  printf '%s' "${1:-}" | awk 'BEGIN { ORS="" } {
+    if (NR > 1) printf "\\n"
+    gsub(/\\/, "\\\\")
+    gsub(/"/, "\\\"")
+    gsub(/\t/, "\\t")
+    gsub(/\r/, "")
+    printf "%s", $0
+  }'
+}
+
+function json_string() {
+  printf '"%s"' "$(json_escape "${1:-}")"
+}
+
+# Turns comma or whitespace separated words into a JSON array of strings.
+function json_string_array() {
+  local raw="${1:-}" item out=""
+  for item in ${raw//,/ }; do
+    [ -n "$item" ] || continue
+    out="${out:+$out,}$(json_string "$item")"
+  done
+  printf '[%s]' "$out"
+}
+
+# Turns one JSON array element per input line into a JSON array of strings.
+function json_lines_array() {
+  local item out=""
+  while IFS= read -r item; do
+    [ -n "$item" ] || continue
+    out="${out:+$out,}$(json_string "$item")"
+  done
+  printf '[%s]' "$out"
+}
+
+# The driver that serves a project, in the same precedence order the scan uses.
+# A project no driver claims is a plain PHP project on the multi-project vhost,
+# reported as "php" when it has public/*.php.
+function projectdriver() {
+  local folder=$1 driver
+  for driver in generic laravelrust laravelgo wordpress octane laravel symfony; do
+    if [ "$(${driver}::identify "$folder")" == "ok" ]; then
+      if [ "$driver" == "generic" ]; then
+        echo "custom"
+      else
+        echo "$driver"
+      fi
+      return 0
+    fi
+  done
+  echo "php"
 }
 
 function build_dc_params() {
@@ -90,10 +150,20 @@ function db_alias_override() {
   mariadb) service=mariadb ;;
   *) return 0 ;;
   esac
-  DB_ALIAS_FILE=$(mktemp "${TMPDIR:-/tmp}/laserstack-db-alias.XXXXXX.yml") || {
+  # mktemp on macOS (BSD) puts no suffix after XXXXXX: create the random file
+  # first, then add the extension compose wants. A template ending in .yml
+  # left literal XXXXXX.yml and collided with the parent laser mcp process.
+  local alias_base
+  alias_base=$(mktemp "${TMPDIR:-/tmp}/laserstack-db-alias.XXXXXX") || {
     DB_ALIAS_FILE=""
     return 0
   }
+  DB_ALIAS_FILE="$alias_base.yml"
+  if ! mv "$alias_base" "$DB_ALIAS_FILE"; then
+    rm -f "$alias_base"
+    DB_ALIAS_FILE=""
+    return 0
+  fi
   cat >"$DB_ALIAS_FILE" <<YAML
 services:
   $service:
@@ -355,11 +425,16 @@ function lasercommands() {
   if [ "$sep" != "NOSEP" ]; then
     echo "  -----------------------------------------------------"
   fi
+  echo "  agent-rules         Print the AGENTS.md rules block for coding agents"
+  echo "  agents install      Install the skill, rules and MCP config for a coding agent"
   echo "  artisan            Execute composer commands"
   echo "  composer           Execute composer"
   echo "  dashboard          Open the dashboard of the stack in your browser"
+  echo "  diagnose           Check the stack and projects for known problems (--json)"
   echo "  dockerhelp         List docker-compose and laser commands"
   echo "  help               List laser commands"
+  echo "  list               List servable projects (--json for machines)"
+  echo "  mcp                Run the MCP server for coding agents (stdio)"
   echo "  mysql              Execute mysql in the database container"
   echo "  psql               Execute psql"
   echo "  scan               Scan projects for nginx configs (every nginx start does)"
@@ -371,6 +446,7 @@ function lasercommands() {
   echo "  tinker             Execute php artisan tinker"
   echo "  test               Execute php artisan test"
   echo "  share              Share externally your laser stack"
+  echo "  status             Show the state of the stack (--json for machines)"
   echo "  shell              Shell in the app container"
   echo "  appexec            Execute arbitrary commands in the app container"
   echo "  yarn               Execute yarn"
@@ -409,6 +485,10 @@ function list() {
   # one line per servable project: its URL and what serves it. A Laravel Rust
   # project answers through the server it runs itself, on the port the marker
   # of the project states, see libs/laravelrustDriver.sh.
+  if [ "${1:-}" == "--json" ]; then
+    list_json
+    return $?
+  fi
   local project version port services octane
   cd "$projects_dir" || return 1
   for project in *; do
@@ -430,6 +510,78 @@ function list() {
       printf 'http://%s.%s  laravel-go, server on :%s\n' "$project" "$SUFFIX" "$port"
     fi
   done
+}
+
+# Machine readable form of `laser list`: one object per servable project, for
+# `laser mcp`, the dashboard clients and coding agents. It never starts docker.
+function list_json() {
+  local project folder driver kind scheme url php declared services octane_enabled octane_port port port_json first=1
+  scheme=http
+  if [ "$HTTPS" == "on" ]; then
+    scheme=https
+  fi
+  printf '['
+  if [ -d "$projects_dir" ]; then
+    for folder in "$projects_dir"/*; do
+      [ -d "$folder" ] || continue
+      project=$(basename "$folder")
+      driver=$(projectdriver "$folder")
+      case "$driver" in
+      laravelrust) kind=laravel-rust ;;
+      laravelgo) kind=laravel-go ;;
+      *) kind=$driver ;;
+      esac
+      # The multi-project vhost only serves projects with a public PHP file;
+      # every named driver renders a vhost of its own.
+      if [ "$kind" == "php" ] && ! ls "$folder/public"/*.php >/dev/null 2>&1; then
+        continue
+      fi
+      php=
+      declared=
+      services=$(laserstack::services "$folder" | json_lines_array)
+      octane_enabled=false
+      octane_port=null
+      port_json=null
+      case "$kind" in
+      php | custom | laravel | symfony | octane | wordpress)
+        declared=$(laserstack::get "$folder" PHP_VERSION)
+        php=${declared:-$PHP_VERSION}
+        if octane::active "$folder" 2>/dev/null; then
+          octane_enabled=true
+          octane_port=$(octane::port "$folder" 2>/dev/null || echo "")
+          case "$octane_port" in
+          '' | *[!0-9]*) octane_port=null ;;
+          esac
+        fi
+        ;;
+      laravel-rust)
+        port=$(laravelrust::port "$folder")
+        case "$port" in
+        '' | *[!0-9]*) port_json=null ;;
+        *) port_json=$port ;;
+        esac
+        ;;
+      laravel-go)
+        port=$(laravelgo::port "$folder")
+        case "$port" in
+        '' | *[!0-9]*) port_json=null ;;
+        *) port_json=$port ;;
+        esac
+        ;;
+      esac
+      url="$scheme://$project.$SUFFIX/"
+      [ "$first" -eq 1 ] || printf ','
+      first=0
+      printf '{"name":%s,"url":%s,"scheme":%s,"driver":%s,"php":%s,"php_declared":%s,"services":%s,"octane":%s,"octane_port":%s,"port":%s,"marker":%s,"path":%s}' \
+        "$(json_string "$project")" "$(json_string "$url")" "$(json_string "$scheme")" \
+        "$(json_string "$kind")" \
+        "$([ -n "$php" ] && json_string "$php" || echo null)" \
+        "$([ -n "$declared" ] && json_string "$declared" || echo null)" \
+        "$services" "$octane_enabled" "$octane_port" "$port_json" \
+        "$(json_string "$folder/.laserstack")" "$(json_string "$folder")"
+    done
+  fi
+  printf ']\n'
 }
 
 function use() {
@@ -1150,6 +1302,472 @@ function yarn() {
   dc exec --workdir "/var/www/$project" app yarn "$@"
 }
 
+# The JSON array of containers of this compose project, from compose itself.
+# Compose prints one JSON object per line for --format json; no container is an
+# empty array, and a docker that is not answering is an empty array as well.
+function containers_json() {
+  if ! command -v docker >/dev/null 2>&1; then
+    printf '[]'
+    return 0
+  fi
+  { dc ps -a --format json 2>/dev/null || true; } | awk '
+    BEGIN { printf "[" }
+    { if (NR > 1) printf ","; printf "%s", $0 }
+    END { printf "]" }
+  '
+}
+
+# The state of the stack for machines: the same facts `laser status` prints,
+# plus the compose containers as JSON. Read-only: it runs docker compose ps
+# and checks files, nothing else.
+function status_json() {
+  local scheme=http https_json=false containers running=false tls_source="" certificate=false
+  local dashboard_url profiles_json
+  if [ "$HTTPS" == "on" ]; then
+    scheme=https
+    https_json=true
+  fi
+  containers=$(containers_json)
+  if [ -n "$(dc ps -q app 2>/dev/null || true)" ]; then
+    running=true
+  fi
+  if [ -f config/tls/serve/source ]; then
+    tls_source=$(cat config/tls/serve/source 2>/dev/null || true)
+  fi
+  if [ -f config/tls/serve/laserstack.pem ]; then
+    certificate=true
+  fi
+  dashboard_url="$scheme://laserstack.${SUFFIX:-localdev.it}/"
+  profiles_json=$(json_string_array "$ACTIVE_PROFILES")
+  printf '{"stack_dir":%s,"project":%s,"projects_dir":%s,"suffix":%s,"scheme":%s,"https":%s,"php_version":%s,"configured_profiles":%s,"active_profiles":%s,"running":%s,"dashboard_url":%s,"tls":{"source":%s,"certificate":%s},"containers":%s}\n' \
+    "$(json_string "$laser_dir")" "$(json_string "$dockerproject")" "$(json_string "$projects_dir")" \
+    "$(json_string "${SUFFIX:-localdev.it}")" "$(json_string "$scheme")" "$https_json" \
+    "$(json_string "$PHP_VERSION")" "$(json_string_array "$STACK_PROFILES")" "$profiles_json" \
+    "$running" "$(json_string "$dashboard_url")" "$(json_string "$tls_source")" "$certificate" \
+    "$containers"
+}
+
+function status() {
+  if [ "${1:-}" == "--json" ]; then
+    status_json
+    return $?
+  fi
+  local scheme=http
+  if [ "$HTTPS" == "on" ]; then
+    scheme=https
+  fi
+  echo "stack: $laser_dir ($dockerproject)"
+  echo "projects: $projects_dir"
+  echo "url: $scheme://<project>.${SUFFIX:-localdev.it}/ (HTTPS $HTTPS)"
+  echo "php: $PHP_VERSION"
+  echo "profiles: ${ACTIVE_PROFILES:-none}"
+  echo "dashboard: $scheme://laserstack.${SUFFIX:-localdev.it}/"
+  if command -v docker >/dev/null 2>&1; then
+    dc ps -a 2>/dev/null || echo "containers: none"
+  else
+    echo "containers: docker is not available"
+  fi
+}
+
+# Known problems with a code, a message and a hint, for agents and humans.
+# Exit status is 0 when the stack and the projects look sound, 1 otherwise.
+function diagnose() {
+  local json=0
+  if [ "${1:-}" == "--json" ]; then
+    json=1
+  fi
+  local count=0 json_items="" text_out=""
+  local docker_ok=0
+
+  diagnose_add() {
+    local code="$1" severity="$2" message="$3" hint="$4" project="${5:-}"
+    count=$((count + 1))
+    text_out+="[$severity] $code: $message"$'\n'"  hint: $hint"$'\n'
+    json_items+="${json_items:+,}"
+    json_items+="{\"code\":$(json_string "$code"),\"severity\":$(json_string "$severity"),\"message\":$(json_string "$message"),\"hint\":$(json_string "$hint")"
+    if [ -n "$project" ]; then
+      json_items+=",\"project\":$(json_string "$project")"
+    fi
+    json_items+="}"
+  }
+
+  if ! command -v docker >/dev/null 2>&1; then
+    diagnose_add "docker-unavailable" "error" "docker is not installed or not on PATH" "install Docker with Compose v2"
+  elif ! docker info >/dev/null 2>&1; then
+    diagnose_add "docker-unavailable" "error" "the docker daemon is not answering" "start Docker Desktop or the docker service"
+  else
+    docker_ok=1
+  fi
+
+  if [ ! -d "$projects_dir" ]; then
+    diagnose_add "projects-directory-missing" "error" "PROJECTS_DIRECTORY points to $projects_dir, which is not a directory" "fix PROJECTS_DIRECTORY in the .env of the stack"
+  fi
+
+  if [ ! -d "config/php$(phpseries_dir "$PHP_VERSION")" ]; then
+    diagnose_add "unknown-php-series" "error" "PHP_VERSION=$PHP_VERSION has no config/php$(phpseries_dir "$PHP_VERSION") directory" "pick a series that exists under config/php*"
+  fi
+
+  local folder project version service
+  if [ -d "$projects_dir" ]; then
+    for folder in "$projects_dir"/*; do
+      [ -d "$folder" ] || continue
+      [ -f "$folder/.laserstack" ] || continue
+      project=$(basename "$folder")
+      version=$(laserstack::get "$folder" PHP_VERSION)
+      if [ -n "$version" ] && [ ! -d "config/php$(phpseries_dir "$version")" ]; then
+        diagnose_add "unknown-project-php-series" "error" "$project asks for PHP $version, which this stack does not have" "laser use php <series> inside the project, or add the series to config/" "$project"
+      fi
+      while IFS= read -r service; do
+        [ -n "$service" ] || continue
+        if ! laserstack::known_service "$service"; then
+          diagnose_add "unknown-service" "error" "$project asks for the service $service, which the stack does not know" "laser use $service off inside the project, or fix SERVICES in .laserstack" "$project"
+        fi
+      done < <(laserstack::services "$folder")
+    done
+  fi
+
+  if [ "$HTTPS" == "on" ] && [ ! -f config/tls/serve/laserstack.pem ]; then
+    diagnose_add "tls-missing-certificate" "warning" "HTTPS is on and config/tls/serve/laserstack.pem does not exist yet" "run laser tls, or laser up -d which provisions it"
+  fi
+
+  if [ "$docker_ok" == "1" ]; then
+    local app_running=0 line svc state health exit_code port pid proc_name ports
+    if [ -n "$(dc ps -q app 2>/dev/null || true)" ]; then
+      app_running=1
+    fi
+    while IFS='|' read -r svc state health exit_code; do
+      [ -n "$svc" ] || continue
+      if [ "$state" == "running" ] && [ "$health" == "unhealthy" ]; then
+        diagnose_add "container-unhealthy" "error" "container $svc is unhealthy" "laser logs $svc"
+      elif [ "$state" == "exited" ] && [ -n "$exit_code" ] && [ "$exit_code" != "0" ]; then
+        diagnose_add "container-exited" "error" "container $svc exited with code $exit_code" "laser logs $svc"
+      fi
+    done < <(dc ps -a --format '{{.Service}}|{{.State}}|{{.Health}}|{{.ExitCode}}' 2>/dev/null || true)
+    if [ "$app_running" == "0" ] && command -v lsof >/dev/null 2>&1; then
+      if [ "$HTTPS" == "on" ]; then
+        ports="80 443"
+      else
+        ports="80"
+      fi
+      for port in $ports; do
+        local holder holder_project
+        holder=$(docker ps --filter "publish=$port" --format '{{.Names}}' 2>/dev/null | head -n1 || true)
+        if [ -n "$holder" ]; then
+          holder_project=$(docker ps --filter "publish=$port" --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null | head -n1 || true)
+          if [ "$holder_project" == "$dockerproject" ]; then
+            continue
+          fi
+          diagnose_add "port-in-use" "error" "port $port is published by another container ($holder${holder_project:+, project $holder_project}) and the app container is not running" "stop that container or stack (laser down there) before laser up"
+          continue
+        fi
+        pid=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | head -n1 || true)
+        if [ -n "$pid" ]; then
+          proc_name=$(ps -p "$pid" -o comm= 2>/dev/null | tr -d '[:space:]' || true)
+          diagnose_add "port-in-use" "error" "port $port is held by PID $pid (${proc_name:-unknown}) and the app container is not running" "stop that process or free port $port before laser up"
+        fi
+      done
+    fi
+  fi
+
+  local ok=true
+  if [ "$count" -gt 0 ]; then
+    ok=false
+  fi
+  if [ "$json" == "1" ]; then
+    printf '{"ok":%s,"issues":[%s]}\n' "$ok" "$json_items"
+  elif [ "$count" -eq 0 ]; then
+    echo "OK: no problems found"
+  else
+    printf '%s' "$text_out"
+  fi
+  [ "$count" -eq 0 ]
+}
+
+function agents_usage() {
+  cat <<'USAGE'
+Install the Laser Stack skill, rules and MCP config for a coding agent.
+
+Usage:
+  laser agents install [--agent NAME] [--no-mcp] [--global] [--help]
+
+Agents:
+  claude    .claude/skills/laserstack/SKILL.md and .mcp.json
+  cursor    .cursor/rules/laserstack.mdc and .cursor/mcp.json
+  copilot   AGENTS.md and .github/mcp.json
+  codex     AGENTS.md, and the codex mcp add command to run
+  agents    AGENTS.md and .mcp.json (default)
+
+Options:
+  --agent NAME  coding agent to install for; when absent and stdin is a
+                terminal, ask; without a terminal use "agents"
+  --no-mcp      write the skill and rules only, leave the MCP config alone
+  --global      Claude Code only: skill in ~/.claude and the mcp add command
+  --help        this help
+USAGE
+}
+
+function mcp_entry_json() {
+  printf '{"command":%s,"args":["mcp"]}' "$(json_string "$laser_dir/laser")"
+}
+
+# Merge the laserstack MCP server into an existing mcpServers JSON file,
+# keeping every other server. python3 is the same prerequisite the MCP server
+# has; a missing file is written without it.
+function agents_merge_mcp() {
+  local file=$1 entry
+  entry=$(mcp_entry_json)
+  mkdir -p "$(dirname "$file")"
+  if [ ! -f "$file" ]; then
+    printf '{\n  "mcpServers": {\n    "laserstack": %s\n  }\n}\n' "$entry" >"$file"
+    echo "AGENTS: registered MCP server laserstack in $file"
+    return 0
+  fi
+  if ! command -v python3 >/dev/null 2>&1; then
+    error_message "AGENTS: $file exists and python3 is needed to merge the MCP entry into it"
+    return 1
+  fi
+  python3 - "$file" "$entry" <<'PY'
+import json
+import os
+import sys
+
+path, entry = sys.argv[1], json.loads(sys.argv[2])
+try:
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    data = json.loads(text) if text.strip() else {}
+except Exception as exc:
+    print(f"AGENTS: cannot parse {path}: {exc}", file=sys.stderr)
+    sys.exit(1)
+if not isinstance(data, dict):
+    print(f"AGENTS: {path} is not a JSON object", file=sys.stderr)
+    sys.exit(1)
+servers = data.get("mcpServers")
+if not isinstance(servers, dict):
+    servers = {}
+    data["mcpServers"] = servers
+servers["laserstack"] = entry
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as fh:
+    json.dump(data, fh, indent=2)
+    fh.write("\n")
+os.replace(tmp, path)
+PY
+  echo "AGENTS: registered MCP server laserstack in $file"
+}
+
+function agents_write_skill() {
+  local dest=$1 style=${2:-skill} src="$laser_dir/skills/laserstack/SKILL.md"
+  if [ ! -f "$src" ]; then
+    error_message "AGENTS: $src is missing"
+    return 1
+  fi
+  mkdir -p "$(dirname "$dest")"
+  if [ "$style" == "cursor" ]; then
+    {
+      echo "---"
+      echo "description: Laser Stack local development stack: laser CLI, .laserstack and the laserstack MCP tools"
+      echo "alwaysApply: false"
+      echo "---"
+      awk 'NR == 1 && $0 == "---" { fm = 1; next } fm && $0 == "---" { fm = 0; next } !fm { print }' "$src"
+    } >"$dest"
+  else
+    cp "$src" "$dest"
+  fi
+  echo "AGENTS: wrote $dest"
+}
+
+function agents_write_agents_md() {
+  local file=$1 src="$laser_dir/agents/AGENTS.laserstack.md"
+  local start="<!-- laserstack:start -->" end="<!-- laserstack:end -->" tmp
+  if [ ! -f "$src" ]; then
+    error_message "AGENTS: $src is missing"
+    return 1
+  fi
+  mkdir -p "$(dirname "$file")"
+  if [ ! -f "$file" ]; then
+    {
+      echo "$start"
+      cat "$src"
+      echo "$end"
+    } >"$file"
+  elif grep -qF "$start" "$file" && grep -qF "$end" "$file"; then
+    tmp=$(mktemp "${file}.XXXXXX") || return 1
+    awk -v start="$start" -v end="$end" -v block="$src" '
+      $0 == start {
+        print
+        while ((getline line < block) > 0) print line
+        close(block)
+        skipping = 1
+        next
+      }
+      skipping {
+        if ($0 == end) {
+          print
+          skipping = 0
+        }
+        next
+      }
+      { print }
+    ' "$file" >"$tmp"
+    mv "$tmp" "$file"
+  else
+    {
+      printf '\n'
+      echo "$start"
+      cat "$src"
+      echo "$end"
+    } >>"$file"
+  fi
+  echo "AGENTS: wrote $file"
+}
+
+function agentrules() {
+  if [ ! -f "$laser_dir/agents/AGENTS.laserstack.md" ]; then
+    error_message "AGENT-RULES: $laser_dir/agents/AGENTS.laserstack.md is missing"
+    return 1
+  fi
+  cat "$laser_dir/agents/AGENTS.laserstack.md"
+}
+
+function agents() {
+  local action="${1:-}"
+  case "$action" in
+  "" | help | --help | -h)
+    agents_usage
+    return 0
+    ;;
+  install) ;;
+  *)
+    error_message "AGENTS: unknown action $action (use: laser agents install)"
+    return 1
+    ;;
+  esac
+  shift
+
+  local agent="" no_mcp=0 global=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+    --agent)
+      if [ "$#" -lt 2 ]; then
+        error_message "AGENTS: --agent needs a value"
+        return 1
+      fi
+      agent=$2
+      shift 2
+      ;;
+    --agent=*)
+      agent=${1#--agent=}
+      shift
+      ;;
+    --no-mcp)
+      no_mcp=1
+      shift
+      ;;
+    --global)
+      global=1
+      shift
+      ;;
+    --help | -h)
+      agents_usage
+      return 0
+      ;;
+    *)
+      error_message "AGENTS: unknown option $1"
+      agents_usage >&2
+      return 1
+      ;;
+    esac
+  done
+
+  if [ -z "$agent" ]; then
+    if [ -t 0 ]; then
+      read -r -p "Agent (claude, cursor, codex, copilot, agents) [agents]: " agent || true
+    fi
+    agent="${agent:-agents}"
+  fi
+  case "$agent" in
+  claude | cursor | codex | copilot | agents) ;;
+  *)
+    error_message "AGENTS: unknown agent $agent (use: claude, cursor, codex, copilot, agents)"
+    return 1
+    ;;
+  esac
+
+  if [ "$global" == "1" ]; then
+    if [ "$agent" != "claude" ]; then
+      error_message "AGENTS: --global is only supported with --agent claude"
+      return 1
+    fi
+    agents_write_skill "$HOME/.claude/skills/laserstack/SKILL.md" skill
+    if [ "$no_mcp" == "0" ]; then
+      echo "AGENTS: register the MCP server for your user with:"
+      printf '  claude mcp add --scope user laserstack -- "%s" mcp\n' "$laser_dir/laser"
+    fi
+    return 0
+  fi
+
+  local target project
+  project=$(whichproject)
+  if [ -n "$project" ] && [ -d "$projects_dir/$project" ]; then
+    target="$projects_dir/$project"
+  else
+    target="$current_dir"
+  fi
+
+  case "$agent" in
+  claude)
+    agents_write_skill "$target/.claude/skills/laserstack/SKILL.md" skill
+    if [ "$no_mcp" == "0" ]; then
+      agents_merge_mcp "$target/.mcp.json"
+    fi
+    ;;
+  cursor)
+    agents_write_skill "$target/.cursor/rules/laserstack.mdc" cursor
+    if [ "$no_mcp" == "0" ]; then
+      agents_merge_mcp "$target/.cursor/mcp.json"
+    fi
+    ;;
+  copilot)
+    agents_write_agents_md "$target/AGENTS.md"
+    if [ "$no_mcp" == "0" ]; then
+      agents_merge_mcp "$target/.github/mcp.json"
+    fi
+    ;;
+  codex)
+    agents_write_agents_md "$target/AGENTS.md"
+    if [ "$no_mcp" == "0" ]; then
+      echo "AGENTS: register the MCP server with:"
+      printf '  codex mcp add laserstack -- "%s" mcp\n' "$laser_dir/laser"
+    fi
+    ;;
+  agents)
+    agents_write_agents_md "$target/AGENTS.md"
+    if [ "$no_mcp" == "0" ]; then
+      agents_merge_mcp "$target/.mcp.json"
+    fi
+    ;;
+  esac
+  echo "AGENTS: $agent installed for $target"
+  if [ "$no_mcp" == "0" ]; then
+    echo "AGENTS: start the MCP server for run with LASER_MCP_ALLOW_RUN=1 in its environment"
+  fi
+}
+
+function mcp() {
+  local script="$laser_dir/bin/laser-mcp.py"
+  if ! command -v python3 >/dev/null 2>&1; then
+    error_message "MCP: python3 is required for the MCP server (standard library only)"
+    return 1
+  fi
+  if [ ! -f "$script" ]; then
+    error_message "MCP: $script is missing"
+    return 1
+  fi
+  # launcher knows where the stack lives; mcp arguments pass through
+  LASERSTACK_HOME="$laser_dir" python3 "$script" "$@"
+}
+
 function new() {
   project=$1
   shift
@@ -1233,6 +1851,15 @@ source ./libs/laravelrustDriver.sh
 source ./libs/laravelGoDriver.sh
 # shellcheck source=/dev/null
 source ./libs/octaneDriver.sh
+# the framework drivers identify a project for `laser list --json`
+# shellcheck source=/dev/null
+source ./libs/genericDriver.sh
+# shellcheck source=/dev/null
+source ./libs/laravelDriver.sh
+# shellcheck source=/dev/null
+source ./libs/symfonyDriver.sh
+# shellcheck source=/dev/null
+source ./libs/wordpressDriver.sh
 
 # shellcheck source=/dev/null
 source ./env.example
@@ -1281,7 +1908,22 @@ help)
   dohelp
   ;;
 list)
-  list
+  list "$@"
+  ;;
+status)
+  status "$@"
+  ;;
+diagnose)
+  diagnose "$@"
+  ;;
+mcp)
+  mcp "$@"
+  ;;
+agents)
+  agents "$@"
+  ;;
+agent-rules | agentrules)
+  agentrules "$@"
   ;;
 up)
   up "$@"

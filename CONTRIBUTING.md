@@ -14,6 +14,9 @@ tools/issue-global-certificate.sh  issues and publishes the certificate of *.loc
 tools/x                            posts on X as @laserstackphp, through twitter-cli and a cookie
 .github/workflows/    the scheduled job that renews that certificate
 laser                 the shell script around docker-compose, the user interface
+bin/laser-mcp.py      the local MCP server (stdio, python3 standard library only)
+skills/laserstack/SKILL.md  the agent skill installed by `laser agents install`
+agents/AGENTS.laserstack.md the AGENTS.md rules block, printed by `laser agent-rules`
 public/index.php      the dashboard, served by the stack as one more project
 env.example           the documented .env; laser copies it when .env is absent
 config/               the config of every image version, mounted per service
@@ -355,7 +358,15 @@ library of PHP. Its rules:
 A new laser subcommand is a function in `laser`, a line in `lasercommands()` and a
 case in the dispatch at the end of the file, as `dashboard` shows. The user-facing
 description lives in `README.md` (`## The dashboard`, `## Other frameworks
-support`) and in `docs/features.html`.
+support`, `## Coding agents and MCP`) and in `docs/features.html`, `docs/docs.html`,
+`docs/agents.md` and `docs/llms.txt`.
+
+`laser list --json`, `laser status --json` and `laser diagnose --json` are the
+machine-readable surface the MCP server and agents read; keep their field names
+stable when changing the script. `bin/laser-mcp.py` is a thin adapter over `laser`
+and must not duplicate state logic. `laser mcp` requires `python3` (standard
+library only), and every `laser` subprocess it starts sets
+`LASER_UP_NO_DASHBOARD=1`.
 
 ## Shell in this repository
 
@@ -365,6 +376,12 @@ support`) and in `docs/features.html`.
 - comments say why a line is there; the code and the comments are in English;
 - check a script before committing: `bash -n <script>`, and `shellcheck
   <script>` where it is installed;
+- check the MCP server with `python3 -m py_compile bin/laser-mcp.py` (in a `uv`
+  venv on this repository's recent machines) and a JSON-RPC handshake over stdio:
+  `initialize`, `tools/list` and `tools/call` on `list_projects` and `diagnose`;
+  the smoke test runs the same checks;
+- `docs/llms.txt` and `docs/agents.md` are static pages of the site; update them
+  with the commands and MCP tools when those change;
 - never edit a script while it runs. `bash` reads a script by byte offset, so an
   inserted or a deleted line shifts the offsets and the next read lands in the
   middle of a token; the symptom is a syntax error on a line whose text is

@@ -1,0 +1,71 @@
+# Laser Stack
+
+> Local Docker development stack for many projects at once: Laravel, Symfony,
+> WordPress, Laravel Rust, Laravel Go, Laravel Octane on FrankenPHP and plain
+> PHP projects under `PROJECTS_DIRECTORY`, each at `https://<project>.<SUFFIX>/`.
+> The `laser` CLI wraps docker compose; a local stdio MCP server exposes the
+> same state and actions to coding agents.
+
+Website: https://localdev.it/laserstack/
+Repository: https://github.com/sdbruder/laserstack
+
+## Commands
+
+- `laser up -d` — start the stack (provisions TLS on first run; opens the
+  dashboard in a browser unless `LASER_UP_NO_DASHBOARD=1`).
+- `laser down` — remove containers and network; volumes stay.
+- `laser list --json` — servable projects: `name`, `url`, `scheme`, `driver`,
+  `php`, `php_declared`, `services`, `octane`, `octane_port`, `port`, `marker`,
+  `path`.
+- `laser status --json` — `stack_dir`, `project`, `projects_dir`, `suffix`,
+  `scheme`, `https`, `php_version`, `configured_profiles`, `active_profiles`,
+  `running`, `dashboard_url`, `tls {source, certificate}`, `containers`.
+- `laser diagnose --json` — `{ok, issues:[{code, severity, message, hint,
+  project?}]}`; exit 1 when issues exist. Codes: `docker-unavailable`,
+  `projects-directory-missing`, `unknown-php-series`,
+  `unknown-project-php-series`, `unknown-service`, `tls-missing-certificate`,
+  `container-unhealthy`, `container-exited`, `port-in-use`.
+- `laser use php <series>` / `laser use php default` — set the project PHP.
+- `laser use <service>[,<service>...]` / `laser use <service> off` — set
+  project services in `.laserstack`.
+- `laser use octane` / `laser use octane off` — Laravel Octane (FrankenPHP,
+  PHP 8.2 to 8.6).
+- `laser scan` — regenerate nginx vhosts and reload nginx.
+- `laser logs --tail N <service>`, `laser artisan ...`, `laser composer ...`,
+  `laser php ...`, `laser node ...`, `laser npm ...`, `laser test`,
+  `laser tinker`, `laser shell`.
+- `laser agents install [--agent claude|cursor|codex|copilot|agents]
+  [--no-mcp] [--global]` — write the skill/rules and MCP config.
+- `laser mcp` — stdio MCP server (needs `python3`, standard library only).
+- `laser agent-rules` — print the `AGENTS.md` block.
+
+## `.laserstack`
+
+`KEY=VALUE` at the project root, read by the stack and never sourced:
+
+- `PHP_VERSION=8.4` — PHP series; empty follows the stack default.
+- `SERVICES=mysql,redis` — known services: `mysql`, `mariadb`, `postgres`,
+  `redis`, `valkey`, `memcached`, `elasticsearch`, `s3`, `gcs`, `azure`, `aws`.
+- `OCTANE=frankenphp` — Octane for a Laravel project on PHP 8.2 to 8.6.
+
+## MCP tools (`laser mcp`)
+
+Read-only: `list_projects`, `stack_status`, `project_info`, `project_logs`,
+`versions`, `diagnose`, `get_url`.
+
+Changes: `stack_up`, `stack_down`, `stack_restart`, `set_project_php`,
+`set_project_services`, `set_project_octane`, `scan`.
+
+`stack_up` never opens a browser (`LASER_UP_NO_DASHBOARD=1`). `run` (`artisan`,
+`composer`, `php`, `node`, `npm`, `test`) is disabled unless the server starts
+with `LASER_MCP_ALLOW_RUN=1`, needs `confirm: true`, and denies destructive
+artisan commands (`migrate:fresh`, `migrate:reset`, `migrate:refresh`,
+`migrate:rollback`, `db:wipe`, `schema:drop`, `db:drop`, `queue:flush`).
+
+## Docs
+
+- [Coding agents and MCP](https://localdev.it/laserstack/agents.md)
+- [Site reference](https://localdev.it/laserstack/docs.html)
+- [README](https://github.com/sdbruder/laserstack/blob/master/README.md)
+- [Contributing](https://github.com/sdbruder/laserstack/blob/master/CONTRIBUTING.md)
+- [Changelog](https://github.com/sdbruder/laserstack/blob/master/CHANGELOG.md)
