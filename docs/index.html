@@ -52,7 +52,7 @@
     <span>any docker with compose v2</span>
   </p>
 
-  <a class="shot-link" href="demo.gif" target="_blank" rel="noopener"><img class="shot" src="demo.gif" width="1000" height="602" alt="Terminal recording: laser up -d starts two containers, laser scan identifies every project of the projects directory, one project answers 200, and the same two containers serve them all"></a>
+  <a class="shot-link" href="demo.gif" target="_blank" rel="noopener"><img class="shot" src="demo.gif" width="1000" height="602" alt="Terminal recording: laser up -d starts two containers, one project answers 200, and the same two containers serve them all"></a>
   <p class="shot-caption">Two containers, every project in the directory, and a real certificate on 443.</p>
 </div></section>
 
@@ -70,7 +70,7 @@
         <div class="row mock-foot"><span>one nginx · one app container</span></div>
       </div>
       <h3>Many projects, one stack</h3>
-      <p>One nginx and one <code>app</code> container serve every project of the projects directory. <code>laser scan</code> writes one vhost per project, so adding or removing a project is the same command.</p>
+      <p>One nginx and one <code>app</code> container serve every project of the projects directory. The stack scans the projects and writes the vhosts at every nginx start; <code>laser scan</code> refreshes them while the stack is already up.</p>
     </article>
 
     <article class="feature">
