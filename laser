@@ -498,7 +498,11 @@ function list() {
     list_json
     return $?
   fi
-  local project version port services octane
+  local project version port services octane scheme
+  scheme=http
+  if [ "$HTTPS" == "on" ]; then
+    scheme=https
+  fi
   cd "$projects_dir" || return 1
   for project in *; do
     [ -d "$project" ] || continue
@@ -509,14 +513,14 @@ function list() {
       if octane::active "$project" 2>/dev/null; then
         octane="  octane frankenphp, server on :$(octane::port "$project")"
       fi
-      printf 'http://%s.%s  php %s%s%s\n' "$project" "$SUFFIX" "${version:-$PHP_VERSION}" \
+      printf '%s://%s.%s  php %s%s%s\n' "$scheme" "$project" "$SUFFIX" "${version:-$PHP_VERSION}" \
         "${services:+  services $services}" "$octane"
     elif [ "$(laravelrust::identify "$project")" == "ok" ]; then
       port=$(laravelrust::port "$project")
-      printf 'http://%s.%s  laravel-rust, server on :%s\n' "$project" "$SUFFIX" "$port"
+      printf '%s://%s.%s  laravel-rust, server on :%s\n' "$scheme" "$project" "$SUFFIX" "$port"
     elif [ "$(laravelgo::identify "$project")" == "ok" ]; then
       port=$(laravelgo::port "$project")
-      printf 'http://%s.%s  laravel-go, server on :%s\n' "$project" "$SUFFIX" "$port"
+      printf '%s://%s.%s  laravel-go, server on :%s\n' "$scheme" "$project" "$SUFFIX" "$port"
     fi
   done
 }
@@ -1135,7 +1139,7 @@ EXT
   # renders the http one from. The driver owns both, so laser scan keeps the
   # pair in sync when HTTPS changes.
   # shellcheck source=/dev/null
-  source libs/multilaravelDriver.sh
+  source libs/sourcedrivers.sh
   multilaravel::https_vhost
   if [ "$HTTPS" == "on" ]; then
     if [ "$source" == "global" ]; then
