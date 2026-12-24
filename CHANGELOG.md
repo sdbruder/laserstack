@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `port-in-use`). `laser status` also has a human summary. Agent docs on the
   site: `docs/agents.md` and `docs/llms.txt`; README has a "Coding agents and
   MCP" section.
+- Shell completion for bash and zsh: `completion/laser.bash` and
+  `completion/_laser`, printed by `laser completion bash` and `laser completion
+  zsh`. They complete the `laser` subcommands, the flags of `list`, `status`,
+  `diagnose`, `update`, `tls`, `trust`, `scan`, `completion` and `mcp`,
+  `agents install` (agents and options), `use` (PHP versions, services and
+  `on`/`off`), and the docker compose commands and service names passed
+  through by `laser`.
 
 ## [0.20.0] 2026-12-23
 

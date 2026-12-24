@@ -251,6 +251,20 @@ COPY --from=build --chown=app:app /app /var/www/app</code></pre>
 docker run --init -p 8080:8080 --env-file .env.production myapp:latest</code></pre>
   <p>Keep <code>.env</code>, <code>vendor</code>, <code>node_modules</code>, <code>public/build</code> and <code>bootstrap/cache/*.php</code> in the <code>.dockerignore</code>: the last one matters because a cache built with development packages breaks <code>package:discover</code> after <code>--no-dev</code>. The production image passes the container environment to php-fpm, so <code>--env-file</code> is enough; never bake <code>.env</code> into the image. The <a href="examples.html#production-image">full Dockerfile, the <code>.dockerignore</code> and the notes</a> are on the examples page, and <a href="https://github.com/sdbruder/laserstack/tree/master/examples/production">examples/production</a> holds the files.</p>
 
+  <h2>Shell completion</h2>
+  <p><code>laser completion bash</code> and <code>laser completion zsh</code> print the completion scripts that ship in <code>completion/</code>. They complete the <code>laser</code> subcommands, the flags of <code>list</code>, <code>status</code>, <code>diagnose</code>, <code>update</code>, <code>tls</code>, <code>trust</code>, <code>scan</code>, <code>completion</code> and <code>mcp</code>, the <code>agents install</code> agents and options, the <code>use</code> PHP versions, services and <code>on</code>/<code>off</code>, and the docker compose commands and service names the script passes through.</p>
+  <pre><code><span class="out"># bash, current shell</span>
+source &lt;(laser completion bash)
+<span class="out"># bash, persistent</span>
+laser completion bash &gt; ~/.local/share/bash-completion/completions/laser
+
+<span class="out"># zsh</span>
+mkdir -p ~/.zsh/completion
+laser completion zsh &gt; ~/.zsh/completion/_laser
+<span class="out"># in ~/.zshrc:</span>
+fpath=(~/.zsh/completion $fpath)
+autoload -Uz compinit &amp;&amp; compinit</code></pre>
+
   <h2>Coding agents and MCP</h2>
   <p>Laser Stack ships a local stdio <a href="https://modelcontextprotocol.io">MCP</a> server and an installer that writes the skill, rules and MCP config for Claude Code, Cursor, Codex, GitHub Copilot or any agent that reads <code>AGENTS.md</code>. It is local and stdio-only: no account, no token, no network listener, and the only prerequisite is <code>python3</code> with its standard library.</p>
   <pre><code>laser list --json        # projects: url, driver, php, services, octane, port, marker

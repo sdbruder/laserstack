@@ -429,6 +429,7 @@ function lasercommands() {
   echo "  agents install      Install the skill, rules and MCP config for a coding agent"
   echo "  artisan            Execute composer commands"
   echo "  composer           Execute composer"
+  echo "  completion         Print the bash or zsh completion script"
   echo "  dashboard          Open the dashboard of the stack in your browser"
   echo "  diagnose           Check the stack and projects for known problems (--json)"
   echo "  dockerhelp         List docker-compose and laser commands"
@@ -1754,6 +1755,41 @@ function agents() {
   fi
 }
 
+function completion() {
+  local shell="${1:-}"
+  case "$shell" in
+  bash)
+    cat "$laser_dir/completion/laser.bash"
+    ;;
+  zsh)
+    cat "$laser_dir/completion/_laser"
+    ;;
+  "" | help | --help | -h)
+    cat <<'USAGE'
+Print the completion script for bash or zsh.
+
+Usage:
+  laser completion bash
+  laser completion zsh
+
+Examples:
+  source <(laser completion bash)
+  laser completion bash > ~/.local/share/bash-completion/completions/laser
+
+  mkdir -p ~/.zsh/completion
+  laser completion zsh > ~/.zsh/completion/_laser
+  # in ~/.zshrc:
+  #   fpath=(~/.zsh/completion $fpath)
+  #   autoload -Uz compinit && compinit
+USAGE
+    ;;
+  *)
+    error_message "COMPLETION: unknown shell $shell (use: bash or zsh)"
+    return 1
+    ;;
+  esac
+}
+
 function mcp() {
   local script="$laser_dir/bin/laser-mcp.py"
   if ! command -v python3 >/dev/null 2>&1; then
@@ -1918,6 +1954,9 @@ diagnose)
   ;;
 mcp)
   mcp "$@"
+  ;;
+completion)
+  completion "$@"
   ;;
 agents)
   agents "$@"

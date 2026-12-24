@@ -38,6 +38,9 @@ Repository: https://github.com/sdbruder/laserstack
   [--no-mcp] [--global]` — write the skill/rules and MCP config.
 - `laser mcp` — stdio MCP server (needs `python3`, standard library only).
 - `laser agent-rules` — print the `AGENTS.md` block.
+- `laser completion bash|zsh` — print the completion script; `source
+  <(laser completion bash)` or write `_laser` into an `fpath` directory for
+  zsh.
 
 ## `.laserstack`
 

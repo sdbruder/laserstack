@@ -236,6 +236,34 @@ To look additional laser commands:
 laser help
 ```
 
+### Shell completion
+
+Bash and zsh completion scripts ship with the stack. `laser completion bash`
+and `laser completion zsh` print them, so an installed checkout needs no
+extra file:
+
+```sh
+# bash, current shell
+source <(laser completion bash)
+
+# bash, persistent
+laser completion bash > ~/.local/share/bash-completion/completions/laser
+# on macOS with Homebrew bash-completion:
+laser completion bash > "$(brew --prefix)/etc/bash_completion.d/laser"
+
+# zsh
+mkdir -p ~/.zsh/completion
+laser completion zsh > ~/.zsh/completion/_laser
+# in ~/.zshrc, once:
+#   fpath=(~/.zsh/completion $fpath)
+#   autoload -Uz compinit && compinit
+```
+
+Completion covers the `laser` subcommands, `--json`, `--check`, `--global`,
+`--local`, `--remove`, `--fromscratch`, `--stack` (directories), `agents
+install` (agents and options), `use` (PHP versions, services, `on`/`off`),
+and the docker compose commands and service names the script passes through.
+
 ## Staying up to date
 
 The app images are rebuilt every night in

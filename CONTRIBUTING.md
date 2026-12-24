@@ -17,6 +17,8 @@ laser                 the shell script around docker-compose, the user interface
 bin/laser-mcp.py      the local MCP server (stdio, python3 standard library only)
 skills/laserstack/SKILL.md  the agent skill installed by `laser agents install`
 agents/AGENTS.laserstack.md the AGENTS.md rules block, printed by `laser agent-rules`
+completion/laser.bash bash completion, printed by `laser completion bash`
+completion/_laser     zsh completion, printed by `laser completion zsh`
 public/index.php      the dashboard, served by the stack as one more project
 env.example           the documented .env; laser copies it when .env is absent
 config/               the config of every image version, mounted per service

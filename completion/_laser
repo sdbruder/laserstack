@@ -1,0 +1,177 @@
+#compdef laser
+
+# zsh completion for Laser Stack's laser CLI
+#
+# Install for the current user:
+#   mkdir -p ~/.zsh/completion
+#   laser completion zsh > ~/.zsh/completion/_laser
+#   echo 'fpath=(~/.zsh/completion $fpath)' >> ~/.zshrc
+#   echo 'autoload -Uz compinit && compinit' >> ~/.zshrc
+
+_laser() {
+  local context state state_descr line
+  typeset -A opt_args
+  local -a commands services engines php_versions agent_names
+
+  commands=(
+    'agent-rules:print the AGENTS.md rules block for coding agents'
+    'agents:install the skill, rules and MCP config for a coding agent'
+    'artisan:run artisan in the project of the current directory'
+    'completion:print the bash or zsh completion script'
+    'composer:run composer in the project of the current directory'
+    'dashboard:open the dashboard of the stack in the browser'
+    'diagnose:check the stack and projects for known problems'
+    'dockerhelp:list docker-compose and laser commands'
+    'down:stop and remove the stack containers'
+    'help:list laser commands'
+    'list:list the servable projects'
+    'mcp:run the MCP server for coding agents (stdio)'
+    'mysql:run mysql in the database container'
+    'new:create a new static project'
+    'node:run node in the project of the current directory'
+    'npm:run npm in the project of the current directory'
+    'npx:run npx in the project of the current directory'
+    'open:open the project of the current directory in the browser'
+    'php:run php in the project of the current directory'
+    'psql:run psql in the app container'
+    'scan:scan projects for nginx configs and reload nginx'
+    'share:share the project externally'
+    'shell:open a shell in the app container'
+    'stats:show docker stats'
+    'status:show the state of the stack'
+    'test:run php artisan test in the project of the current directory'
+    'tinker:run php artisan tinker in the project of the current directory'
+    'trust:add the local CA of this machine to the trust store'
+    'tls:set up the certificate for HTTPS'
+    'update:update the checkout and images and restart what changed'
+    'up:start the stack and open the dashboard'
+    'use:set the PHP version or services of this project'
+    'versions:print the versions of the tools in the app image'
+    'yarn:run yarn in the project of the current directory'
+    'build:docker compose build'
+    'config:docker compose config'
+    'cp:docker compose cp'
+    'create:docker compose create'
+    'exec:docker compose exec'
+    'images:docker compose images'
+    'logs:docker compose logs'
+    'ps:docker compose ps'
+    'pull:docker compose pull'
+    'push:docker compose push'
+    'restart:docker compose restart'
+    'rm:docker compose rm'
+    'run:docker compose run'
+    'start:docker compose start'
+    'stop:docker compose stop'
+    'top:docker compose top'
+  )
+  services=(app db mariadb postgres redis valkey memcached elasticsearch s3 s3-permissions gcs azure aws php74 php80 php81 php82 php83 php84 php85 php86 octane82 octane83 octane84 octane85 octane86)
+  engines=(php octane mysql mariadb postgres redis valkey memcached elasticsearch s3 gcs azure aws)
+  php_versions=(7.4 8.0 8.1 8.2 8.3 8.4 8.5 8.6 default off)
+  agent_names=(claude cursor codex copilot agents)
+
+  _arguments -C \
+    '(-h --help)'{-h,--help}'[show help]' \
+    '1: :->command' \
+    '*::arg:->args'
+
+  case "$state" in
+  command)
+    _describe -t commands 'laser command' commands
+    ;;
+  args)
+    case "$words[1]" in
+    list | status | diagnose)
+      _arguments '--json[print machine-readable JSON]'
+      ;;
+    update)
+      _arguments '--check[check for updates without restarting]'
+      ;;
+    tls)
+      _arguments '--global[use the published certificate]' '--local[use the local CA of this machine]'
+      ;;
+    trust)
+      _arguments '--remove[remove the local CA from the trust store]'
+      ;;
+    scan)
+      _arguments '--fromscratch[rebuild the vhosts from scratch]'
+      ;;
+    completion)
+      _values 'shell' bash zsh
+      ;;
+    mcp)
+      _arguments \
+        '--stack=[path to the Laser Stack checkout]:directory:_files -/' \
+        '--help[show usage]'
+      ;;
+    agents)
+      if (( CURRENT == 2 )); then
+        _values 'action' \
+          'install[install the skill, rules and MCP config]' \
+          'help[show usage]'
+      elif [[ "$words[2]" == install ]]; then
+        # The outer _arguments -C left "agents" in words[1]; shift it so the
+        # inner _arguments treats "install" as the command and parses options.
+        shift words
+        (( CURRENT-- ))
+        _arguments \
+          '--agent=[agent to install for]:agent:->agent' \
+          '--no-mcp[write the skill and rules only]' \
+          '--global[Claude Code user install]' \
+          '--help[show usage]'
+        if [[ "$state" == agent ]]; then
+          _values 'agent' $agent_names
+        fi
+      fi
+      ;;
+    use)
+      if (( CURRENT == 2 )); then
+        _values 'target' $engines
+      elif (( CURRENT == 3 )); then
+        case "$words[2]" in
+        php) _values 'php version' $php_versions ;;
+        octane) _values 'octane' on off frankenphp remove ;;
+        *) _values 'state' on off ;;
+        esac
+      fi
+      ;;
+    logs)
+      if [[ "$PREFIX" == -* ]]; then
+        compadd -- -f --follow --tail --timestamps --since --until --no-color
+      else
+        _values 'service' $services
+      fi
+      ;;
+    ps)
+      if [[ "$PREFIX" == -* ]]; then
+        compadd -- -a -q --all --quiet --format --services --status
+      else
+        _values 'service' $services
+      fi
+      ;;
+    up)
+      if [[ "$PREFIX" == -* ]]; then
+        compadd -- -d --detach --build --force-recreate --no-recreate --remove-orphans --no-deps --profile
+      else
+        _values 'service' $services
+      fi
+      ;;
+    down)
+      _arguments '--remove-orphans[remove orphans]' '--timeout[shutdown timeout]:seconds:'
+      ;;
+    exec)
+      if (( CURRENT == 2 )); then
+        _values 'service' $services
+      elif [[ "$PREFIX" == -* ]]; then
+        compadd -- -T -e --env --workdir -u --user
+      fi
+      ;;
+    stop | start | restart | top | pull | build | create | rm)
+      _values 'service' $services
+      ;;
+    esac
+    ;;
+  esac
+}
+
+_laser "$@"
