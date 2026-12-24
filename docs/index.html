@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laser Stack — a lean local development stack for many projects</title>
-<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and Laravel Octane projects at once in a small set of Alpine containers: one nginx, one PHP-FPM per version, and the services each project declares in .laserstack — Redis, Valkey or Memcached for cache. Pick versions with a variable.">
+<meta name="description" content="Laser Stack runs many Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and Laravel Octane projects at once in a small set of Alpine containers: one nginx, one PHP-FPM per version, and the services each project declares in .laserstack. A local MCP server gives coding agents the same state and actions.">
 <link rel="canonical" href="https://localdev.it/laserstack/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Laser Stack">
 <meta property="og:title" content="Laser Stack — a lean local development stack for many projects">
-<meta property="og:description" content="Many projects, one small set of containers: per-project PHP versions and services in .laserstack, MySQL and MariaDB side by side, Redis, Valkey and Memcached in the cache profiles, Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and Laravel Octane on FrankenPHP (PHP 8.2 to 8.6). Alpine images, no VM.">
+<meta property="og:description" content="Many projects, one small set of containers: per-project PHP versions and services in .laserstack, Laravel, Symfony, WordPress, Laravel Rust, Laravel Go and Laravel Octane on FrankenPHP, plus a local MCP server for coding agents. Alpine images, no VM.">
 <meta property="og:url" content="https://localdev.it/laserstack/">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,10 +30,10 @@
 <section class="hero"><div class="wrap">
   <p class="eyebrow">the localdev.it stack · macOS · Linux · WSL2</p>
   <h1>Many projects.<br>One small stack.</h1>
-  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, and the services each project declares. <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door, and a Laravel project on PHP 8.2 to 8.6 can run <strong>Laravel Octane on FrankenPHP</strong> in its own images. No VM, no per-project containers, no dashboard application to install.</p>
-  <a class="announce" href="docs.html#laravel-octane-with-frankenphp-php-82-to-86">
-    <span class="badge">New in 0.20</span>
-    <span><strong>Laravel Octane with FrankenPHP</strong>: <code>OCTANE=frankenphp</code> on PHP 8.2 to 8.6 runs the application in memory in a separate <code>laserstack/octane:8.x</code> image, one per PHP series. A Laravel project opts in with <code>laser use octane</code>; the octane container keeps the server running, <code>laser up</code> waits for it, and nginx stays the front door and terminates TLS.</span>
+  <p class="lede">Laser Stack serves all of your Laravel, Symfony and WordPress projects from a single set of Alpine containers — one nginx, one PHP-FPM per version, and the services each project declares. <strong>Laravel Rust</strong> and <strong>Laravel Go</strong> projects join the same front door, and a Laravel project on PHP 8.2 to 8.6 can run <strong>Laravel Octane on FrankenPHP</strong> in its own images. A local stdio <strong>MCP server</strong> gives coding agents the same state and actions. No VM, no per-project containers, no dashboard application to install.</p>
+  <a class="announce" href="docs.html#coding-agents-and-mcp">
+    <span class="badge">New in 0.21</span>
+    <span><strong>Coding agents and MCP</strong>: <code>laser mcp</code> serves the stack over stdio to Claude Code, Cursor, Codex, GitHub Copilot and any agent. Read projects, status, logs, versions and diagnostics; start, stop and configure the stack; and opt into a gated <code>run</code> with confirmation. <code>laser agents install</code> writes the skill, rules and MCP config, <code>laser list|status|diagnose --json</code> exposes the same state to scripts, and <code>laser up</code> opens the dashboard only in an interactive terminal.</span>
     <span class="arrow">→</span>
   </a>
   <div class="actions">
@@ -126,7 +126,7 @@
         <div class="row"><span class="mock-k">$</span><span class="url">laser logs app --tail 50</span></div>
       </div>
       <h3>A CLI, not a GUI</h3>
-      <p><code>laser</code> exposes every docker-compose command unchanged and adds the ones you type all day: <code>artisan</code>, <code>composer</code>, <code>php</code>, <code>npm</code>, <code>shell</code>, <code>mysql</code>, <code>psql</code>, <code>share</code>, <code>scan</code>.</p>
+      <p><code>laser</code> exposes every docker-compose command unchanged and adds the ones you type all day: <code>artisan</code>, <code>composer</code>, <code>php</code>, <code>npm</code>, <code>shell</code>, <code>mysql</code>, <code>psql</code>, <code>share</code>, <code>scan</code>. For coding agents it also speaks MCP (<code>laser mcp</code>) and JSON (<code>--json</code>).</p>
     </article>
 
   </div>
@@ -370,8 +370,52 @@
   <p class="section-lede" style="margin-top:1.4rem">A PHP project gets one vhost for <code>project.SUFFIX</code>, serving its <code>public/</code> directory. A project that needs something else ships a <code>laserstack-nginx.conf</code> in its root and the generic driver installs it. Nothing is generated into your checkout.</p>
 </div></section>
 
+<section id="agents"><div class="wrap">
+  <p class="kicker">07 · Agents</p>
+  <h2>Coding agents that can see and drive the stack.</h2>
+  <p class="section-lede">Laser Stack ships a local stdio MCP server and an installer for Claude Code, Cursor, Codex, GitHub Copilot or any agent that reads <code>AGENTS.md</code>. It is local and stdio-only: no account, no token, no network listener, and only <code>python3</code> with its standard library is needed.</p>
+  <div class="grid">
+    <article class="card">
+      <div class="mock">
+        <div class="row"><span class="mock-k">$</span><span class="url">laser mcp</span></div>
+        <div class="row"><span class="mock-k">read</span><span class="pill end">7 tools</span></div>
+        <div class="row"><span class="mock-k">change</span><span class="pill end">7 tools</span></div>
+        <div class="row mock-foot"><span>stdio · JSON-RPC · no listener</span></div>
+      </div>
+      <h3>An MCP server over stdio</h3>
+      <p><code>laser mcp</code> exposes projects, stack state, logs, versions, URLs and diagnosis as read-only tools, the stack and <code>.laserstack</code> as change tools, and a gated <code>run</code> behind <code>LASER_MCP_ALLOW_RUN=1</code> and <code>confirm: true</code>. Every tool carries MCP annotations; it never opens a browser.</p>
+    </article>
+    <article class="card">
+      <div class="mock">
+        <div class="row"><span class="mock-k">$</span><span class="url">laser agents install --agent claude</span></div>
+        <div class="row"><span class="mock-k">skill</span><span class="pill end">SKILL.md</span></div>
+        <div class="row"><span class="mock-k">config</span><span class="pill end">.mcp.json</span></div>
+        <div class="row mock-foot"><span>one install · five agents</span></div>
+      </div>
+      <h3>One install, per agent</h3>
+      <p><code>laser agents install</code> writes the skill, rules and MCP entry for Claude Code, Cursor, Codex, GitHub Copilot or an <code>AGENTS.md</code> project, merging an existing config and keeping other servers. <code>laser agent-rules</code> prints the rules block.</p>
+    </article>
+    <article class="card">
+      <div class="mock">
+        <div class="row"><span class="mock-k">$</span><span class="url">laser diagnose --json</span></div>
+        <div class="row"><span class="mock-k">ok</span><span class="ok end">true</span></div>
+        <div class="row"><span class="mock-k">issues</span><span class="pill end">[]</span></div>
+        <div class="row mock-foot"><span>stable codes and hints</span></div>
+      </div>
+      <h3>State a script can read</h3>
+      <p><code>laser list --json</code>, <code>laser status --json</code> and <code>laser diagnose --json</code> give agents and scripts the same state as MCP, with stable issue codes such as <code>port-in-use</code>, <code>container-exited</code> and <code>tls-missing-certificate</code>.</p>
+    </article>
+  </div>
+  <pre><code>laser list --json        <span class="out"># projects: url, driver, php, services, octane, port, marker</span>
+laser status --json      <span class="out"># containers, active profiles, HTTPS, TLS, dashboard URL</span>
+laser diagnose --json    <span class="out"># issues with code, message and hint; exit 1 when present</span>
+laser mcp                <span class="out"># the MCP server over stdin/stdout</span>
+laser agents install --agent claude   <span class="out"># or cursor, codex, copilot, agents</span></code></pre>
+  <p class="section-lede" style="margin-top:1.2rem"><a href="docs.html#coding-agents-and-mcp">The MCP reference →</a> · <a href="agents.md">agents.md</a> · <a href="https://github.com/sdbruder/laserstack/blob/master/CHANGELOG.md">release 0.21.0 notes →</a></p>
+</div></section>
+
 <section id="compare"><div class="wrap">
-  <p class="kicker">07 · Compare</p>
+  <p class="kicker">08 · Compare</p>
   <h2>Side by side with the tools you know.</h2>
   <p class="section-lede">Two stacks that serve the same project can differ by an order of magnitude in memory, because one amortises its containers over every project you own and the other does not. Checked against each project's own documentation on <strong>2026-11-05</strong>.</p>
   <div class="table-scroll"><table>
@@ -411,7 +455,7 @@
 </div></section>
 
 <section id="faq"><div class="wrap">
-  <p class="kicker">08 · FAQ</p>
+  <p class="kicker">09 · FAQ</p>
   <h2>Questions before you start.</h2>
   <div class="faq">
     <details>
@@ -449,6 +493,10 @@
     <details>
       <summary>Does it work with Symfony, WordPress, Laravel Rust, Laravel Go or Laravel Octane?</summary>
       <p>Yes. The Laravel, Symfony, WordPress and generic drivers find the document root on their own. Laravel Rust and Laravel Go projects are identified by their manifest and get a vhost that proxies to the server each project runs, so they share the same names, certificate and dashboard. A Laravel project on PHP 8.2 to 8.6 can opt into Laravel Octane on FrankenPHP with <code>laser use octane</code>; the octane container of its PHP series keeps the server running, so <code>laser up</code> is enough. Any project can also ship its own <code>laserstack-nginx.conf</code>.</p>
+    </details>
+    <details>
+      <summary>Does it work with coding agents and MCP?</summary>
+      <p>Yes. <code>laser mcp</code> runs a local stdio <a href="https://modelcontextprotocol.io">MCP</a> server with read-only tools for projects, status, logs, versions, URLs and diagnosis, change tools for the stack and <code>.laserstack</code>, and a gated <code>run</code> tool behind <code>LASER_MCP_ALLOW_RUN=1</code> and <code>confirm: true</code>. <code>laser agents install --agent claude</code> (or <code>cursor</code>, <code>codex</code>, <code>copilot</code>, <code>agents</code>) writes the skill, rules and MCP config. It is local, stdio-only, and never opens a browser. See <a href="docs.html#coding-agents-and-mcp">the reference</a> and <a href="agents.md">agents.md</a>.</p>
     </details>
     <details>
       <summary>Is there a GUI?</summary>
@@ -491,6 +539,7 @@
       <li><a href="docs.html">Site reference</a></li>
       <li><a href="https://github.com/sdbruder/laserstack/blob/master/README.md">README</a></li>
       <li><a href="https://github.com/sdbruder/laserstack/blob/master/CONTRIBUTING.md">Working on Laser Stack</a></li>
+      <li><a href="agents.md">Coding agents and MCP</a></li>
     </ul></div>
     <div><h4>Community</h4><ul>
       <li><a href="https://github.com/sdbruder/laserstack/issues">Issues and ideas</a></li>

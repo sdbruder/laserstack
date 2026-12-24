@@ -54,13 +54,22 @@ Repository: https://github.com/sdbruder/laserstack
 
 ## MCP tools (`laser mcp`)
 
+`laser mcp` is a local stdio JSON-RPC 2.0 server (protocol 2025-06-18, also
+2025-03-26 and 2024-11-05; python3 standard library only, no account, token or
+network listener). `laser agents install --agent claude|cursor|codex|copilot|agents`
+writes the client config and skill/rules, or a client starts
+`/absolute/path/to/laserstack/laser mcp` directly. The server locates the
+checkout through `LASERSTACK_HOME`, `LASERSTACK_DIR`, `--stack`, the current
+directory, or `~/src/laserstack`.
+
 Read-only: `list_projects`, `stack_status`, `project_info`, `project_logs`,
 `versions`, `diagnose`, `get_url`.
 
 Changes: `stack_up`, `stack_down`, `stack_restart`, `set_project_php`,
 `set_project_services`, `set_project_octane`, `scan`.
 
-`stack_up` never opens a browser (`LASER_UP_NO_DASHBOARD=1`). `run` (`artisan`,
+`stack_up` never opens a browser (`LASER_UP_NO_DASHBOARD=1`), and `laser up`
+opens the dashboard only in an interactive terminal. `run` (`artisan`,
 `composer`, `php`, `node`, `npm`, `test`) is disabled unless the server starts
 with `LASER_MCP_ALLOW_RUN=1`, needs `confirm: true`, and denies destructive
 artisan commands (`migrate:fresh`, `migrate:reset`, `migrate:refresh`,
@@ -69,6 +78,8 @@ artisan commands (`migrate:fresh`, `migrate:reset`, `migrate:refresh`,
 ## Docs
 
 - [Coding agents and MCP](https://localdev.it/laserstack/agents.md)
+- [Features: coding agents and MCP](https://localdev.it/laserstack/features.html#coding-agents-and-mcp)
+- [Reference: coding agents and MCP](https://localdev.it/laserstack/docs.html#coding-agents-and-mcp)
 - [Site reference](https://localdev.it/laserstack/docs.html)
 - [README](https://github.com/sdbruder/laserstack/blob/master/README.md)
 - [Contributing](https://github.com/sdbruder/laserstack/blob/master/CONTRIBUTING.md)

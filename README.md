@@ -834,8 +834,21 @@ Tools:
   `migrate:reset`, `migrate:refresh`, `migrate:rollback`, `db:wipe`, `schema:drop`,
   `db:drop`, `queue:flush`).
 
-`stack_up` always sets `LASER_UP_NO_DASHBOARD=1`, so an agent-driven start never
-opens a browser window.
+`stack_up` always sets `LASER_UP_NO_DASHBOARD=1`, and `laser up` opens the
+dashboard only from an interactive terminal, so an agent-driven start never
+opens a browser window. A client can also start the server without the
+installer:
+
+```json
+{
+  "mcpServers": {
+    "laserstack": {
+      "command": "/absolute/path/to/laserstack/laser",
+      "args": ["mcp"]
+    }
+  }
+}
+```
 
 Install the skill, rules and MCP config for an agent in a project:
 
@@ -854,8 +867,9 @@ laser agents install --agent claude --global   # skill in ~/.claude, prints mcp 
 
 The MCP entry merges into an existing config, keeping other servers. `laser
 agent-rules` prints the `AGENTS.md` block without writing anything. The same
-material is on the site as `/laserstack/agents.md`, and `/laserstack/llms.txt`
-summarizes the stack for agents.
+material is on the site as `/laserstack/agents.md`, `/laserstack/docs.html`
+and `/laserstack/features.html`, and `/laserstack/llms.txt` summarizes the
+stack for agents.
 
 
 ## HTTPS

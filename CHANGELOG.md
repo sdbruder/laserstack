@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
+## [0.21.0] 2026-12-25
+
 ### Added
 
 - Coding agents and a local MCP server. `laser mcp` runs a stdio MCP server
@@ -29,7 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unknown-php-series`, `unknown-project-php-series`, `unknown-service`,
   `tls-missing-certificate`, `container-unhealthy`, `container-exited`,
   `port-in-use`). `laser status` also has a human summary. Agent docs on the
-  site: `docs/agents.md` and `docs/llms.txt`; README has a "Coding agents and
+  site: `agents.md`, `llms.txt`, the overview, features, documentation and
+  roadmap pages, and the 0.21.0 release notes; README has a "Coding agents and
   MCP" section.
 - Shell completion for bash and zsh: `completion/laser.bash` and
   `completion/_laser`, printed by `laser completion bash` and `laser completion
@@ -44,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `laser up` opens the dashboard only when stdin and stdout are an interactive
   terminal. Piped or scripted runs, CI and the MCP server open no browser
   window; `LASER_UP_NO_DASHBOARD=1` still suppresses it explicitly.
+- The site documents the MCP server, the agent installer, machine-readable
+  state, diagnostics and shell completion on the overview, features,
+  reference and roadmap pages. The release also announces them on X.
 
 ## [0.20.0] 2026-12-23
 

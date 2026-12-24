@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roadmap — Laser Stack</title>
-<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.20.0.">
+<meta name="description" content="What Laser Stack ships next: several database versions at the same time, and a local DNS that maintains itself. Plus the release in the branch, and what just shipped in 0.21.0.">
 <link rel="canonical" href="https://localdev.it/laserstack/roadmap.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Roadmap — Laser Stack">
@@ -57,6 +57,17 @@
   <p><strong>Mostly moot, and worth saying:</strong> the domain <code>localdev.it</code> already does this without any daemon. Every name under it resolves to <code>127.0.0.1</code> and <code>::1</code> for anyone, so <code>SUFFIX=localdev.it</code> gives every project a working name with nothing installed and nothing to maintain — which is why it is the default of <code>env.example</code> now, and a project needs no DNS step at all. What remains above is the convenience of a suffix of the user's own.</p>
 
   <hr>
+
+  <h2>Just shipped — 0.21.0, 2026-12-25</h2>
+  <ul>
+    <li><strong>Coding agents and a local MCP server</strong>: <code>laser mcp</code> runs a stdio JSON-RPC 2.0 server (protocol 2025-06-18, also 2025-03-26 and 2024-11-05) with python3 standard library only, no account, no token and no network listener. Read-only tools: <code>list_projects</code>, <code>stack_status</code>, <code>project_info</code>, <code>project_logs</code>, <code>versions</code>, <code>diagnose</code> and <code>get_url</code>. Change tools: <code>stack_up</code>, <code>stack_down</code>, <code>stack_restart</code>, <code>set_project_php</code>, <code>set_project_services</code>, <code>set_project_octane</code> and <code>scan</code>. Every tool carries MCP annotations;</li>
+    <li><strong>Gated <code>run</code></strong>: runs <code>artisan</code>, <code>composer</code>, <code>php</code>, <code>node</code>, <code>npm</code> or <code>test</code> in a project container only when the server starts with <code>LASER_MCP_ALLOW_RUN=1</code> and the call passes <code>confirm: true</code>; destructive artisan commands (<code>migrate:fresh</code>, <code>migrate:reset</code>, <code>migrate:refresh</code>, <code>migrate:rollback</code>, <code>db:wipe</code>, <code>schema:drop</code>, <code>db:drop</code>, <code>queue:flush</code>) are always denied;</li>
+    <li><strong>Installer, skill and rules</strong>: <code>laser agents install</code> writes the skill, rules and MCP config for <code>claude</code> (Claude Code), <code>cursor</code>, <code>codex</code>, <code>copilot</code> (GitHub Copilot) or <code>agents</code> (an <code>AGENTS.md</code> project), merges an existing config and keeps other servers. <code>--no-mcp</code>, <code>--global</code> and <code>laser agent-rules</code> are supported;</li>
+    <li><strong>Machine-readable state and diagnostics</strong>: <code>laser list --json</code>, <code>laser status --json</code> and <code>laser diagnose --json</code> expose projects, containers, profiles, HTTPS/TLS, the dashboard URL and known problems as JSON with stable issue codes and hints. <code>laser status</code> also has a human summary;</li>
+    <li><strong>Shell completion</strong>: <code>laser completion bash</code> and <code>laser completion zsh</code> print scripts covering subcommands, flags, services, PHP versions and agent options;</li>
+    <li><strong>Quieter automation</strong>: <code>laser up</code> opens the dashboard only when stdin and stdout are terminals, and <code>stack_up</code> always sets <code>LASER_UP_NO_DASHBOARD=1</code>, so pipes, scripts, CI and agents never open a browser window.</li>
+  </ul>
+  <p>The agent stage of <code>test/smoke.sh</code> proves the JSON commands, <code>laser agents install --agent claude</code> (including config merge) and a <code>laser mcp</code> <code>initialize</code>, <code>tools/list</code> and <code>list_projects</code> handshake. The <a href="docs.html#coding-agents-and-mcp">reference</a>, <a href="features.html#coding-agents-and-mcp">features page</a>, <a href="agents.md">agents.md</a> and <a href="llms.txt">llms.txt</a> document the MCP server, the installer and the tools.</p>
 
   <h2>Just shipped — 0.20.0, 2026-12-23</h2>
   <ul>

@@ -42,13 +42,31 @@ laser agents install --agent claude --global
 The MCP entry merges into an existing config and keeps other servers. `--global`
 with `--agent claude` writes the skill to `~/.claude` and prints the
 `claude mcp add --scope user` command. `laser agent-rules` prints the `AGENTS.md`
-block without writing anything.
+block without writing anything. Without a TTY, `agents` is the default target.
 
 The MCP entry starts the server as:
 
 ```
 /absolute/path/to/laserstack/laser mcp
 ```
+
+A client can start the same server without the installer:
+
+```json
+{
+  "mcpServers": {
+    "laserstack": {
+      "command": "/absolute/path/to/laserstack/laser",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+To enable the gated `run` tool, add
+`"env": { "LASER_MCP_ALLOW_RUN": "1" }` to that entry. The server locates the
+checkout through `LASERSTACK_HOME`, `LASERSTACK_DIR`, `--stack`, the current
+directory when it contains `laser`, or `~/src/laserstack`.
 
 ## MCP server (`laser mcp`)
 
@@ -64,7 +82,8 @@ so clients can ask before running them.
 - `project_info` — one project: driver, URL, `.laserstack` values, vhost paths
   and whether they exist.
 - `project_logs` — tail a service container log (`service` default `app`,
-  `lines` default 100, max 5000).
+  `lines` default 100, max 5000; optional `project` validated against
+  `PROJECTS_DIRECTORY`).
 - `versions` — tool versions baked into the running app image.
 - `diagnose` — the `laser diagnose --json` object.
 - `get_url` — dashboard URL and, when a project is given, its URL. Never opens
@@ -74,6 +93,8 @@ so clients can ask before running them.
 
 - `stack_up` — `laser up` detached, optional `services`, `rebuild`, `recreate`.
   Always sets `LASER_UP_NO_DASHBOARD=1`: an agent start never opens a browser.
+  `laser up` itself also opens the dashboard only when stdin and stdout are
+  terminals.
 - `stack_down` — `laser down`; volumes stay.
 - `stack_restart` — `laser restart`, optional `services`.
 - `set_project_php` — set `PHP_VERSION` in `.laserstack`, or `default`.
@@ -95,7 +116,7 @@ project container. It is disabled unless the MCP server process has
 `db:wipe`, `schema:drop`, `db:drop`, `queue:flush`.
 
 To enable it, add the variable to the MCP server entry, for example in
-`.mcp.json`:
+`.mcp.json` (the `laser agents install` entry omits it until you add it):
 
 ```json
 {
@@ -120,8 +141,12 @@ To enable it, add the variable to the MCP server entry, for example in
 
 ## Notes
 
-- The server locates the stack from `LASERSTACK_HOME`, `--stack`, the current
-  directory when it contains `laser`, or `~/src/laserstack`.
+- The server locates the stack from `LASERSTACK_HOME`, `LASERSTACK_DIR`,
+  `--stack`, the current directory when it contains `laser`, or
+  `~/src/laserstack`.
+- The server speaks stdio JSON-RPC 2.0 only. It never listens on a socket and
+  never opens a browser: `get_url` returns URLs, and `stack_up` suppresses the
+  dashboard.
 - Project names are validated as direct children of `PROJECTS_DIRECTORY`; paths
   such as `../..` are rejected.
 - The server does not read `.env` values or passwords itself; container logs are

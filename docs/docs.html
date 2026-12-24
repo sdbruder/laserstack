@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Documentation — Laser Stack</title>
-<meta name="description" content="Laser Stack reference: requirements, the .env variables, per-project .laserstack declarations, profiles and host names, serving projects, working inside a project, databases, production images and known limits.">
+<meta name="description" content="Laser Stack reference: requirements, .env and .laserstack, profiles, host names, project commands, databases, production images, shell completion, coding agents and MCP, and known limits.">
 <link rel="canonical" href="https://localdev.it/laserstack/docs.html">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Documentation — Laser Stack">
-<meta property="og:description" content="The .env reference, per-project .laserstack declarations, profiles, host names, project commands, databases and the known limits.">
+<meta property="og:description" content="The .env and .laserstack reference, profiles, host names, project commands, databases, shell completion, coding agents and MCP, and the known limits.">
 <meta property="og:image" content="https://localdev.it/laserstack/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a0c10">
@@ -265,14 +265,24 @@ laser completion zsh &gt; ~/.zsh/completion/_laser
 fpath=(~/.zsh/completion $fpath)
 autoload -Uz compinit &amp;&amp; compinit</code></pre>
 
-  <h2>Coding agents and MCP</h2>
+  <h2 id="coding-agents-and-mcp">Coding agents and MCP</h2>
   <p>Laser Stack ships a local stdio <a href="https://modelcontextprotocol.io">MCP</a> server and an installer that writes the skill, rules and MCP config for Claude Code, Cursor, Codex, GitHub Copilot or any agent that reads <code>AGENTS.md</code>. It is local and stdio-only: no account, no token, no network listener, and the only prerequisite is <code>python3</code> with its standard library.</p>
   <pre><code>laser list --json        # projects: url, driver, php, services, octane, port, marker
 laser status --json      # containers, active profiles, HTTPS, TLS, dashboard URL
 laser diagnose --json    # issues with code, message and hint; exit 1 when present
 laser mcp                # the MCP server over stdin/stdout
 laser agents install --agent claude   # or cursor, codex, copilot, agents</code></pre>
-  <p>The read-only MCP tools are <code>list_projects</code>, <code>stack_status</code>, <code>project_info</code>, <code>project_logs</code>, <code>versions</code>, <code>diagnose</code> and <code>get_url</code>; the change tools are <code>stack_up</code>, <code>stack_down</code>, <code>stack_restart</code>, <code>set_project_php</code>, <code>set_project_services</code>, <code>set_project_octane</code> and <code>scan</code>. <code>stack_up</code> always sets <code>LASER_UP_NO_DASHBOARD=1</code>, so an agent start never opens a browser. <code>run</code> (<code>artisan</code>, <code>composer</code>, <code>php</code>, <code>node</code>, <code>npm</code>, <code>test</code>) is disabled unless the server starts with <code>LASER_MCP_ALLOW_RUN=1</code>, needs <code>confirm: true</code>, and denies destructive artisan commands such as <code>migrate:fresh</code>, <code>db:wipe</code> and <code>migrate:reset</code>.</p>
+  <p>The server speaks JSON-RPC 2.0 over stdin/stdout (protocol 2025-06-18, also 2025-03-26 and 2024-11-05) and exposes MCP annotations on every tool. A client that does not use <code>laser agents install</code> starts it directly:</p>
+  <pre><code>{
+  "mcpServers": {
+    "laserstack": {
+      "command": "/absolute/path/to/laserstack/laser",
+      "args": ["mcp"]
+    }
+  }
+}</code></pre>
+  <p>The read-only MCP tools are <code>list_projects</code>, <code>stack_status</code>, <code>project_info</code>, <code>project_logs</code>, <code>versions</code>, <code>diagnose</code> and <code>get_url</code>; the change tools are <code>stack_up</code>, <code>stack_down</code>, <code>stack_restart</code>, <code>set_project_php</code>, <code>set_project_services</code>, <code>set_project_octane</code> and <code>scan</code>. <code>stack_up</code> always sets <code>LASER_UP_NO_DASHBOARD=1</code>, and <code>laser up</code> itself opens the dashboard only when stdin and stdout are terminals, so an agent start never opens a browser. <code>run</code> (<code>artisan</code>, <code>composer</code>, <code>php</code>, <code>node</code>, <code>npm</code>, <code>test</code>) is disabled unless the server starts with <code>LASER_MCP_ALLOW_RUN=1</code>, needs <code>confirm: true</code>, and denies destructive artisan commands such as <code>migrate:fresh</code>, <code>db:wipe</code> and <code>migrate:reset</code>.</p>
+  <p><code>laser agents install</code> writes the skill, rules and MCP config per agent: <code>claude</code> (<code>.claude/skills/laserstack/SKILL.md</code>, <code>.mcp.json</code>), <code>cursor</code> (<code>.cursor/rules/laserstack.mdc</code>, <code>.cursor/mcp.json</code>), <code>copilot</code> (<code>AGENTS.md</code>, <code>.github/mcp.json</code>), <code>codex</code> (<code>AGENTS.md</code>, prints <code>codex mcp add</code>) and <code>agents</code> (<code>AGENTS.md</code>, <code>.mcp.json</code>). It merges an existing MCP config and keeps other servers. <code>--no-mcp</code> skips the MCP entry, <code>--global</code> with <code>--agent claude</code> writes to <code>~/.claude</code>, and <code>laser agent-rules</code> prints the rules block.</p>
   <p><code>laser diagnose</code> reports stable codes with a hint: <code>docker-unavailable</code>, <code>projects-directory-missing</code>, <code>unknown-php-series</code>, <code>unknown-project-php-series</code>, <code>unknown-service</code>, <code>tls-missing-certificate</code>, <code>container-unhealthy</code>, <code>container-exited</code> and <code>port-in-use</code>. The <a href="agents.md">coding agents guide</a> has the per-agent files and the MCP tool reference, and <a href="llms.txt">llms.txt</a> is the short version for agents.</p>
 
   <h2>Known limits</h2>
